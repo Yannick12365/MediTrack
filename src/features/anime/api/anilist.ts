@@ -37,7 +37,28 @@ const SEARCH_ANIME_QUERY = `
         averageScore
         seasonYear
         format
-        status
+                status
+        relations {
+          edges {
+            relationType
+            node {
+              id
+              title {
+                romaji
+                english
+                native
+              }
+              coverImage {
+                large
+                medium
+              }
+              episodes
+              seasonYear
+              format
+              status
+            }
+          }
+        }
       }
     }
   }
@@ -200,16 +221,6 @@ export async function getAnimeRelations(id: number) {
 
   const relations =
     (result.data as AniListRelationsResponse).Media?.relations.edges ?? [];
-
-  console.log(
-    `[AniList] Beziehungen für Anime ${id}:`,
-    relations.map(({ relationType, node }) => ({
-      relationType,
-      id: node.id,
-      title: node.title.english ?? node.title.romaji,
-      format: node.format,
-    })),
-  );
 
   return relations;
 }

@@ -34,55 +34,59 @@ export async function getAnimeFranchise(
     relationType: "MAIN",
   });
 
-  const queue: number[] = [mainAnime.id];
+  let currentLevel: number[] = [mainAnime.id];
 
-  while (queue.length > 0 && visited.size < MAX_FRANCHISE_SIZE) {
-    const currentId = queue.shift();
+  while (currentLevel.length > 0 && visited.size < MAX_FRANCHISE_SIZE) {
+    const results = await Promise.all(
+      currentLevel.map(async (id) => ({
+        id,
+        relations: await getAnimeRelations(id),
+      })),
+    );
 
-    if (currentId === undefined) {
-      continue;
+    const nextLevel: number[] = [];
+
+    for (const result of results) {
+      for (const relation of result.relations) {
+        if (
+          !INCLUDED_RELATIONS.includes(
+            relation.relationType as (typeof INCLUDED_RELATIONS)[number],
+          )
+        ) {
+          continue;
+        }
+
+        const relatedAnime = relation.node;
+
+        if (
+          relatedAnime.format === null ||
+          !["TV", "TV_SHORT", "MOVIE", "SPECIAL", "OVA", "ONA"].includes(
+            relatedAnime.format,
+          )
+        ) {
+          continue;
+        }
+
+        if (visited.has(relatedAnime.id)) {
+          continue;
+        }
+
+        if (visited.size >= MAX_FRANCHISE_SIZE) {
+          break;
+        }
+
+        visited.add(relatedAnime.id);
+
+        franchise.set(relatedAnime.id, {
+          media: relatedAnime,
+          relationType: relation.relationType,
+        });
+
+        nextLevel.push(relatedAnime.id);
+      }
     }
 
-    const relations = await getAnimeRelations(currentId);
-
-    for (const relation of relations) {
-      const isIncluded = INCLUDED_RELATIONS.includes(
-        relation.relationType as (typeof INCLUDED_RELATIONS)[number],
-      );
-
-      if (!isIncluded) {
-        continue;
-      }
-
-      const relatedAnime = relation.node;
-
-      // Nur Anime-Einträge übernehmen, keine Manga oder Musik.
-      if (
-        relatedAnime.format === null ||
-        !["TV", "TV_SHORT", "MOVIE", "SPECIAL", "OVA", "ONA"].includes(
-          relatedAnime.format,
-        )
-      ) {
-        continue;
-      }
-
-      if (visited.has(relatedAnime.id)) {
-        continue;
-      }
-
-      if (visited.size >= MAX_FRANCHISE_SIZE) {
-        break;
-      }
-
-      visited.add(relatedAnime.id);
-
-      franchise.set(relatedAnime.id, {
-        media: relatedAnime,
-        relationType: relation.relationType,
-      });
-
-      queue.push(relatedAnime.id);
-    }
+    currentLevel = nextLevel;
   }
 
   return Array.from(franchise.values());

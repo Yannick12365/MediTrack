@@ -14,6 +14,9 @@ export interface AniListMedia {
   seasonYear: number | null;
   format: string | null;
   status: string | null;
+  relations?: {
+    edges: AniListRelation[];
+  };
 }
 
 export interface AniListPage {
