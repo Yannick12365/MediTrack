@@ -21,7 +21,7 @@ export default function AnimeDetailScreen() {
 
   if (isLoading) {
     return (
-      <ScreenContainer>
+      <ScreenContainer safeAreaBottom>
         <View className="flex-1 items-center justify-center py-20">
           <ActivityIndicator size="large" color={colors.primary} />
 
@@ -35,7 +35,7 @@ export default function AnimeDetailScreen() {
 
   if (isError || !data) {
     return (
-      <ScreenContainer>
+      <ScreenContainer safeAreaBottom>
         <View className="flex-1 items-center justify-center gap-4 py-20">
           <AppIcon name="wifiOff" size={36} color={colors.textMuted} />
 
@@ -67,7 +67,7 @@ export default function AnimeDetailScreen() {
   const { anime, franchise } = data;
 
   return (
-    <ScreenContainer>
+    <ScreenContainer safeAreaBottom>
       <View className="gap-8">
         {/* Zurück-Button */}
         <Pressable
