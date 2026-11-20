@@ -29,6 +29,7 @@ MediTrack ist eine private Android-App, mit der du deinen persönlichen Medienko
 MediTrack basiert auf einer modularen und erweiterbaren Architektur. Die Anwendung ist in verschiedene Schichten unterteilt, um Benutzeroberfläche, Geschäftslogik und Datenhaltung voneinander zu trennen.
 
 ### Architekturdiagramm
+<img width="3880" height="2232" alt="meditrack_architektur_drawio" src="https://github.com/user-attachments/assets/b778b412-5827-4a96-864a-67856d78f568" />
 
 ### Verantwortlichkeiten
 
