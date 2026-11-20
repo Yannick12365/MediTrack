@@ -37,14 +37,17 @@ export function useSaveAnimePart() {
     },
 
     onSuccess: async ({ anime, part }) => {
+      // Gespeicherten Anime neu laden
       await queryClient.invalidateQueries({
-        queryKey: ["anime-media-parts", anime.id],
+        queryKey: ["saved-anime", anime.external_id],
       });
 
+      // Gespeicherte Staffeln und Inhalte neu laden
       await queryClient.invalidateQueries({
         queryKey: ["anime-media-parts", part.media_id],
       });
 
+      // Meine Liste neu laden
       await queryClient.invalidateQueries({
         queryKey: ["library-media"],
       });
