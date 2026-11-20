@@ -1,11 +1,14 @@
-import { colors } from "@/theme";
+import "../global.css";
+
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import "../global.css";
+
+import { colors } from "@/theme";
+import Providers from "./providers";
 
 export default function RootLayout() {
   return (
-    <>
+    <Providers>
       <StatusBar style="light" />
 
       <Stack
@@ -16,6 +19,6 @@ export default function RootLayout() {
           },
         }}
       />
-    </>
+    </Providers>
   );
 }
