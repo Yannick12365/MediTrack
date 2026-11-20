@@ -1,5 +1,5 @@
 import { colors } from "@/theme";
-import { Search, X } from "lucide-react-native";
+import AppIcon from "@/components/ui/AppIcon";
 import { Pressable, TextInput, View } from "react-native";
 
 interface SearchInputProps {
@@ -15,7 +15,7 @@ export default function SearchInput({
 }: SearchInputProps) {
   return (
     <View className="mb-7 flex-row items-center rounded-2xl border border-border bg-surface px-4">
-      <Search size={21} color={colors.textMuted} />
+      <AppIcon name="search" size={21} color={colors.textMuted} />
 
       <TextInput
         value={value}
@@ -35,7 +35,7 @@ export default function SearchInput({
           accessibilityRole="button"
           accessibilityLabel="Suchtext löschen"
         >
-          <X size={20} color={colors.textMuted} />
+          <AppIcon name="close" size={20} color={colors.textMuted} />
         </Pressable>
       )}
     </View>

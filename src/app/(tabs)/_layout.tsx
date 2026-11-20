@@ -1,7 +1,7 @@
 import { colors } from "@/theme";
 import { Tabs } from "expo-router";
-import { Bookmark, Search } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import AppIcon from "@/components/ui/AppIcon";
 
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
@@ -34,7 +34,9 @@ export default function TabLayout() {
         name="search"
         options={{
           title: "Suche",
-          tabBarIcon: ({ color, size }) => <Search color={color} size={size} />,
+          tabBarIcon: ({ color, size }) => (
+            <AppIcon name="search" color={color} size={size} />
+          ),
         }}
       />
 
@@ -43,7 +45,7 @@ export default function TabLayout() {
         options={{
           title: "Meine Liste",
           tabBarIcon: ({ color, size }) => (
-            <Bookmark color={color} size={size} />
+            <AppIcon name="bookmark" color={color} size={size} />
           ),
         }}
       />
