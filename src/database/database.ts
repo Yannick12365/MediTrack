@@ -13,6 +13,8 @@ export async function getDatabase(): Promise<SQLiteDatabase> {
 
   const connection = await openDatabaseAsync(DATABASE_NAME);
 
+  await connection.execAsync("PRAGMA foreign_keys = ON;");
+
   await initializeDatabase(connection);
 
   database = connection;

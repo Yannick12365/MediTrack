@@ -1,7 +1,7 @@
+import AppIcon from "@/components/ui/AppIcon";
 import { colors } from "@/theme";
 import { Tabs } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import AppIcon from "@/components/ui/AppIcon";
 
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
@@ -35,7 +35,11 @@ export default function TabLayout() {
         options={{
           title: "Suche",
           tabBarIcon: ({ color, size }) => (
-            <AppIcon name="search" color={color} size={size} />
+            <AppIcon
+              name="search"
+              color={typeof color === "string" ? color : colors.textSecondary}
+              size={size}
+            />
           ),
         }}
       />
@@ -45,7 +49,11 @@ export default function TabLayout() {
         options={{
           title: "Meine Liste",
           tabBarIcon: ({ color, size }) => (
-            <AppIcon name="bookmark" color={color} size={size} />
+            <AppIcon
+              name="search"
+              color={typeof color === "string" ? color : colors.textSecondary}
+              size={size}
+            />
           ),
         }}
       />

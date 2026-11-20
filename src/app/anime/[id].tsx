@@ -69,6 +69,17 @@ export default function AnimeDetailScreen() {
 
   const { anime, franchise } = data;
 
+  // Einheitliche Daten für die Datenbank-Speicherung.
+  const animeData = {
+    id: anime.id,
+    title:
+      anime.title.english ??
+      anime.title.romaji ??
+      anime.title.native ??
+      "Unbekannter Titel",
+    coverImage: anime.coverImage.large,
+  };
+
   return (
     <ScreenContainer safeAreaBottom>
       <View className="gap-8">
@@ -108,15 +119,25 @@ export default function AnimeDetailScreen() {
           <AnimeContentSection
             title="Staffeln"
             entries={[franchise.main, ...franchise.seasons]}
+            anime={animeData}
           />
 
-          <AnimeContentSection title="Filme" entries={franchise.movies} />
+          <AnimeContentSection
+            title="Filme"
+            entries={franchise.movies}
+            anime={animeData}
+          />
 
-          <AnimeContentSection title="Specials" entries={franchise.specials} />
+          <AnimeContentSection
+            title="Specials"
+            entries={franchise.specials}
+            anime={animeData}
+          />
 
           <AnimeContentSection
             title="Weitere Inhalte"
             entries={franchise.other}
+            anime={animeData}
           />
         </View>
       </View>

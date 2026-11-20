@@ -3,8 +3,8 @@ import { getDatabase } from "./database";
 import type { MediaFilters, MediaRecord, MediaStatus, NewMedia } from "./types";
 
 /**
- * Fügt einen Titel zur persönlichen Liste hinzu.
- * Bereits vorhandene Titel werden nicht doppelt gespeichert.
+ * Fügt einen einzelnen Inhalt zur persönlichen Liste hinzu.
+ * Bereits vorhandene Inhalte werden nicht doppelt gespeichert.
  */
 export async function addMedia(media: NewMedia): Promise<MediaRecord> {
   const db = await getDatabase();
@@ -16,33 +16,33 @@ export async function addMedia(media: NewMedia): Promise<MediaRecord> {
       title,
       category,
       cover_image,
+      format,
+      part_type,
+      season_year,
       total_episodes
-    ) VALUES (?, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     media.externalId,
     media.source,
     media.title,
     media.category,
     media.coverImage ?? null,
+    media.format ?? null,
+    media.partType ?? "other",
+    media.seasonYear ?? null,
     media.totalEpisodes ?? null,
   );
 
-  const savedMedia = await db.getFirstAsync<MediaRecord>(
-    `SELECT * FROM media
-     WHERE source = ? AND external_id = ?`,
-    media.source,
-    media.externalId,
-  );
+  const savedMedia = await getMediaByExternalId(media.source, media.externalId);
 
   if (!savedMedia) {
-    throw new Error("Der Titel konnte nicht gespeichert werden.");
+    throw new Error("Der Inhalt konnte nicht gespeichert werden.");
   }
 
   return savedMedia;
 }
 
 /**
- * Lädt alle gespeicherten Titel.
- * Kategorie und Status können optional als Filter angegeben werden.
+ * Lädt alle gespeicherten Inhalte.
  */
 export async function getAllMedia(
   filters: MediaFilters = {},
@@ -74,7 +74,7 @@ export async function getAllMedia(
 }
 
 /**
- * Lädt einen einzelnen Titel anhand seiner internen Datenbank-ID.
+ * Lädt einen Inhalt anhand seiner internen Datenbank-ID.
  */
 export async function getMediaById(id: number): Promise<MediaRecord | null> {
   const db = await getDatabase();
@@ -83,7 +83,24 @@ export async function getMediaById(id: number): Promise<MediaRecord | null> {
 }
 
 /**
- * Ändert den Status eines Titels.
+ * Sucht einen Inhalt anhand seiner externen ID und Datenquelle.
+ */
+export async function getMediaByExternalId(
+  source: "anilist" | "tmdb",
+  externalId: number,
+): Promise<MediaRecord | null> {
+  const db = await getDatabase();
+
+  return db.getFirstAsync<MediaRecord>(
+    `SELECT * FROM media
+     WHERE source = ? AND external_id = ?`,
+    source,
+    externalId,
+  );
+}
+
+/**
+ * Ändert den Status eines Inhalts.
  */
 export async function updateMediaStatus(
   id: number,
@@ -101,7 +118,8 @@ export async function updateMediaStatus(
 }
 
 /**
- * Aktualisiert den Fortschritt eines Titels.
+ * Aktualisiert den Fortschritt eines Inhalts.
+ * Bei Erreichen der letzten Folge wird automatisch abgeschlossen.
  */
 export async function updateMediaProgress(
   id: number,
@@ -112,18 +130,38 @@ export async function updateMediaProgress(
   }
 
   const db = await getDatabase();
+  const media = await getMediaById(id);
+
+  if (!media) {
+    throw new Error("Der Inhalt wurde nicht gefunden.");
+  }
+
+  const safeProgress =
+    media.total_episodes !== null
+      ? Math.min(progress, media.total_episodes)
+      : progress;
+
+  const newStatus: MediaStatus =
+    media.total_episodes !== null &&
+    media.total_episodes > 0 &&
+    safeProgress >= media.total_episodes
+      ? "completed"
+      : safeProgress > 0
+        ? "watching"
+        : "planned";
 
   await db.runAsync(
     `UPDATE media
-     SET progress = ?, updated_at = CURRENT_TIMESTAMP
+     SET progress = ?, status = ?, updated_at = CURRENT_TIMESTAMP
      WHERE id = ?`,
-    progress,
+    safeProgress,
+    newStatus,
     id,
   );
 }
 
 /**
- * Entfernt einen Titel anhand seiner internen Datenbank-ID.
+ * Entfernt einen einzelnen Inhalt aus der persönlichen Liste.
  */
 export async function deleteMedia(id: number): Promise<void> {
   const db = await getDatabase();

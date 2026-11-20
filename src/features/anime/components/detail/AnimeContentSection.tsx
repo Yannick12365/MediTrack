@@ -4,6 +4,17 @@ import { Pressable, Text, View } from "react-native";
 import MediaProgressModal from "@/components/media/MediaProgressModal";
 import type { MediaStatus } from "@/components/media/MediaStatusSelector";
 import AppIcon from "@/components/ui/AppIcon";
+import { useToast } from "@/components/ui/toast/ToastProvider";
+
+import {
+  useAnimeMediaParts,
+  useSavedAnime,
+  useUpdateAnimeMediaPart,
+} from "@/features/anime/hooks/useAnimeMediaParts";
+import { useSaveAnimePart } from "@/features/anime/hooks/useSaveAnimePart";
+
+import type { MediaPartRecord } from "@/database/types";
+
 import { colors } from "@/theme";
 
 import type { GroupedAnimeContent } from "../../utils/animeGrouping";
@@ -11,10 +22,17 @@ import type { GroupedAnimeContent } from "../../utils/animeGrouping";
 interface AnimeContentSectionProps {
   title: string;
   entries: GroupedAnimeContent[];
+  anime: {
+    id: number;
+    title: string;
+    coverImage: string;
+  };
 }
 
 interface AnimeContentItemProps {
   entry: GroupedAnimeContent;
+  anime: AnimeContentSectionProps["anime"];
+  savedPart?: MediaPartRecord;
 }
 
 const STATUS_LABELS: Record<MediaStatus, string> = {
@@ -23,106 +41,148 @@ const STATUS_LABELS: Record<MediaStatus, string> = {
   completed: "Abgeschlossen",
 };
 
-function AnimeContentItem({ entry }: AnimeContentItemProps) {
+function AnimeContentItem({ entry, anime, savedPart }: AnimeContentItemProps) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [isModalVisible, setIsModalVisible] = useState(false);
 
-  // Vorläufiger lokaler Zustand
-  const [savedStatus, setSavedStatus] = useState<MediaStatus | null>(null);
-  const [savedProgress, setSavedProgress] = useState(0);
+  const { showToast } = useToast();
+
+  const saveAnimePart = useSaveAnimePart();
+  const updateAnimePart = useUpdateAnimeMediaPart();
 
   const isSeason = entry.category === "season";
 
-  function handleConfirm(status: MediaStatus, progress: number) {
-    setSavedStatus(status);
+  const savedStatus = savedPart?.status ?? null;
+  const savedProgress = savedPart?.progress ?? 0;
 
-    if (status === "planned") {
-      setSavedProgress(0);
-    } else if (status === "completed") {
-      setSavedProgress(entry.episodes ?? progress);
+  async function handleConfirm(status: MediaStatus, progress: number) {
+    const isNewEntry = !savedPart;
+
+    const finalProgress =
+      status === "planned"
+        ? 0
+        : status === "completed"
+          ? (entry.episodes ?? progress)
+          : progress;
+
+    if (savedPart) {
+      await updateAnimePart.mutateAsync({
+        id: savedPart.id,
+        status,
+        progress: finalProgress,
+      });
     } else {
-      setSavedProgress(progress);
+      const result = await saveAnimePart.mutateAsync({
+        anime,
+        part: {
+          externalId: entry.id,
+          source: "anilist",
+          title: entry.title,
+          format: entry.format,
+          partType: entry.category,
+          seasonYear: entry.seasonYear,
+          coverImage: entry.coverImage.large,
+          totalEpisodes: entry.episodes,
+        },
+      });
+
+      await updateAnimePart.mutateAsync({
+        id: result.part.id,
+        status,
+        progress: finalProgress,
+      });
     }
+
+    setIsModalVisible(false);
+    setIsExpanded(false);
+
+    showToast(
+      isNewEntry ? "Zur Liste hinzugefügt" : "Änderungen gespeichert",
+      "success",
+    );
   }
 
   return (
-    <View className="overflow-hidden rounded-xl border border-border bg-surface">
-      {/* Staffel / Inhalt */}
-      <Pressable
-        onPress={() => setIsExpanded((current) => !current)}
-        className="flex-row items-center justify-between p-4"
-      >
-        <View className="flex-1 gap-1 pr-3">
-          <Text className="font-semibold text-text">{entry.title}</Text>
-
-          <Text className="text-sm text-text-secondary">
-            {entry.seasonYear ?? "Jahr unbekannt"}
-            {" · "}
-            {entry.format ?? "Format unbekannt"}
-          </Text>
-
-          {savedStatus !== null && (
-            <Text className="text-sm text-primary">
-              {STATUS_LABELS[savedStatus]}
-              {savedStatus === "watching" && isSeason
-                ? ` · ${savedProgress}/${entry.episodes ?? "?"} Folgen`
-                : ""}
-            </Text>
-          )}
-        </View>
-
-        <View
-          style={{
-            transform: [{ rotate: isExpanded ? "180deg" : "0deg" }],
-          }}
+    <View className="gap-2">
+      <View className="overflow-hidden rounded-xl border border-border bg-surface">
+        <Pressable
+          onPress={() => setIsExpanded((current) => !current)}
+          className="flex-row items-center justify-between p-4"
         >
-          <AppIcon name="chevronDown" size={20} color={colors.textSecondary} />
-        </View>
-      </Pressable>
+          <View className="flex-1 gap-1 pr-3">
+            <Text className="font-semibold text-text">{entry.title}</Text>
 
-      {/* Aufgeklappter Bereich */}
-      {isExpanded && (
-        <View className="gap-4 border-t border-border p-4">
-          <View className="gap-1">
-            <Text className="text-sm text-text-secondary">Episoden</Text>
-
-            <Text className="font-semibold text-text">
-              {entry.episodes !== null
-                ? `${entry.episodes} Episoden`
-                : "Episodenanzahl unbekannt"}
+            <Text className="text-sm text-text-secondary">
+              {entry.seasonYear ?? "Jahr unbekannt"}
+              {" · "}
+              {entry.format ?? "Format unbekannt"}
             </Text>
+
+            {savedStatus !== null && (
+              <Text className="text-sm text-primary">
+                {STATUS_LABELS[savedStatus]}
+                {savedStatus === "watching" && isSeason
+                  ? ` · ${savedProgress}/${entry.episodes ?? "?"} Folgen`
+                  : ""}
+              </Text>
+            )}
           </View>
 
-          <Pressable
-            onPress={() => setIsModalVisible(true)}
-            className="flex-row items-center justify-center gap-2 rounded-lg bg-primary p-3"
+          <View
+            style={{
+              transform: [{ rotate: isExpanded ? "180deg" : "0deg" }],
+            }}
           >
             <AppIcon
-              name={savedStatus === null ? "plus" : "check"}
-              size={18}
-              color={colors.white}
+              name="chevronDown"
+              size={20}
+              color={colors.textSecondary}
             />
+          </View>
+        </Pressable>
 
-            <Text className="font-semibold text-white">
-              {savedStatus === null
-                ? "Zur Liste hinzufügen"
-                : "Status bearbeiten"}
-            </Text>
-          </Pressable>
-        </View>
-      )}
+        {isExpanded && (
+          <View className="gap-4 border-t border-border p-4">
+            <View className="gap-1">
+              <Text className="text-sm text-text-secondary">Episoden</Text>
 
-      {/* Wiederverwendbares Status-Popup */}
-      <MediaProgressModal
-        visible={isModalVisible}
-        title={entry.title}
-        totalEpisodes={entry.episodes}
-        showProgress={isSeason}
-        initialStatus={savedStatus ?? "planned"}
-        initialProgress={savedProgress}
-        onClose={() => setIsModalVisible(false)}
-        onConfirm={handleConfirm}
-      />
+              <Text className="font-semibold text-text">
+                {entry.episodes !== null
+                  ? `${entry.episodes} Episoden`
+                  : "Episodenanzahl unbekannt"}
+              </Text>
+            </View>
+
+            <Pressable
+              onPress={() => setIsModalVisible(true)}
+              className="flex-row items-center justify-center gap-2 rounded-lg bg-primary p-3"
+            >
+              <AppIcon
+                name={savedStatus === null ? "plus" : "check"}
+                size={18}
+                color={colors.white}
+              />
+
+              <Text className="font-semibold text-white">
+                {savedStatus === null
+                  ? "Zur Liste hinzufügen"
+                  : "Status bearbeiten"}
+              </Text>
+            </Pressable>
+          </View>
+        )}
+
+        <MediaProgressModal
+          visible={isModalVisible}
+          title={entry.title}
+          totalEpisodes={entry.episodes}
+          showProgress={isSeason}
+          initialStatus={savedStatus ?? "planned"}
+          initialProgress={savedProgress}
+          onClose={() => setIsModalVisible(false)}
+          onConfirm={handleConfirm}
+        />
+      </View>
     </View>
   );
 }
@@ -130,7 +190,12 @@ function AnimeContentItem({ entry }: AnimeContentItemProps) {
 export default function AnimeContentSection({
   title,
   entries,
+  anime,
 }: AnimeContentSectionProps) {
+  const { data: savedAnime } = useSavedAnime(anime.id);
+
+  const { data: savedParts } = useAnimeMediaParts(savedAnime?.id ?? null);
+
   if (entries.length === 0) {
     return null;
   }
@@ -144,9 +209,20 @@ export default function AnimeContentSection({
       </View>
 
       <View className="gap-2">
-        {entries.map((entry) => (
-          <AnimeContentItem key={entry.id} entry={entry} />
-        ))}
+        {entries.map((entry) => {
+          const savedPart = savedParts?.find(
+            (part) => part.external_id === entry.id,
+          );
+
+          return (
+            <AnimeContentItem
+              key={entry.id}
+              entry={entry}
+              anime={anime}
+              savedPart={savedPart}
+            />
+          );
+        })}
       </View>
     </View>
   );
