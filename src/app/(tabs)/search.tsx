@@ -1,8 +1,9 @@
-import { useState } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
-
 import ScreenContainer from "@/components/layout/ScreenContainer";
 import SectionHeader from "@/components/layout/SectionHeader";
+import OfflineState from "@/components/ui/OfflineState";
+import { useNetworkStatus } from "@/hooks/useNetworkStatus";
+import { useState } from "react";
+import { ActivityIndicator, Text, View } from "react-native";
 
 import AppIcon from "@/components/ui/AppIcon";
 import CategorySelector from "@/components/ui/CategorySelector";
@@ -30,6 +31,7 @@ export default function SearchScreen() {
 
   const hasSearchQuery = searchQuery.trim().length > 0;
   const canSearch = searchQuery.trim().length >= 2;
+  const { isConnected } = useNetworkStatus();
 
   function handleSearchChange(value: string) {
     setSearchQuery(value);
@@ -48,108 +50,119 @@ export default function SearchScreen() {
         title="Suche"
         subtitle="Finde deine nächsten Lieblings-Titel."
       />
-
-      <SearchInput
-        value={searchQuery}
-        onChangeText={handleSearchChange}
-        placeholder={`${selectedCategory} suchen ...`}
-      />
-
-      <View className="mb-8">
-        <SectionHeader title="Kategorie" />
-
-        <CategorySelector
-          selectedCategory={selectedCategory}
-          onCategoryChange={handleCategoryChange}
-        />
-      </View>
-
-      <SectionHeader title="Entdecken" />
-
-      {selectedCategory !== "Anime" && (
-        <EmptyState
-          icon={
-            <AppIcon name="compass" size={32} color={colors.primaryLight} />
-          }
-          title={`${selectedCategory} kommt später`}
-          description="Aktuell bauen wir zuerst die Anime-Suche. Serien und Filme folgen anschließend."
-        />
-      )}
-
-      {selectedCategory === "Anime" && !hasSearchQuery && (
-        <EmptyState
-          icon={
-            <AppIcon name="compass" size={32} color={colors.primaryLight} />
-          }
-          title="Finde etwas Neues"
-          description="Gib einen Titel ein, um Anime zu entdecken."
-        />
-      )}
-
-      {selectedCategory === "Anime" && hasSearchQuery && !canSearch && (
-        <EmptyState
-          icon={
-            <AppIcon name="compass" size={32} color={colors.primaryLight} />
-          }
-          title="Weiter suchen"
-          description="Gib mindestens zwei Zeichen ein."
-        />
-      )}
-
-      {selectedCategory === "Anime" && canSearch && isLoading && (
+      {isConnected === false ? (
+        <OfflineState />
+      ) : isConnected === null ? (
         <View className="items-center py-12">
           <ActivityIndicator size="large" color={colors.primary} />
-          <Text className="mt-3 text-text-secondary">
-            Anime werden gesucht ...
-          </Text>
         </View>
-      )}
+      ) : (
+        <>
+          <SearchInput
+            value={searchQuery}
+            onChangeText={handleSearchChange}
+            placeholder={`${selectedCategory} suchen ...`}
+          />
 
-      {selectedCategory === "Anime" && canSearch && isError && (
-        <View className="rounded-xl border border-border bg-surface p-4">
-          <Text className="font-semibold text-error">Suche fehlgeschlagen</Text>
-          <Text className="mt-2 text-sm text-text-secondary">
-            {error.message}
-          </Text>
-        </View>
-      )}
+          <View className="mb-8">
+            <SectionHeader title="Kategorie" />
 
-      {selectedCategory === "Anime" &&
-        canSearch &&
-        !isLoading &&
-        !isError &&
-        data && (
-          <View>
-            {data.media.length > 0 ? (
-              <>
-                <View className="gap-3">
-                  {data.media.map((anime) => (
-                    <AnimeCard key={anime.id} anime={anime} />
-                  ))}
-                </View>
-
-                <Pagination
-                  currentPage={data.pageInfo.currentPage}
-                  hasNextPage={data.pageInfo.hasNextPage}
-                  onPageChange={setPage}
-                  disabled={isLoading}
-                />
-              </>
-            ) : (
-              <EmptyState
-                icon={
-                  <AppIcon
-                    name="compass"
-                    size={32}
-                    color={colors.primaryLight}
-                  />
-                }
-                title="Keine Ergebnisse"
-                description="Wir konnten leider keinen passenden Anime finden."
-              />
-            )}
+            <CategorySelector
+              selectedCategory={selectedCategory}
+              onCategoryChange={handleCategoryChange}
+            />
           </View>
-        )}
+
+          <SectionHeader title="Entdecken" />
+
+          {selectedCategory !== "Anime" && (
+            <EmptyState
+              icon={
+                <AppIcon name="compass" size={32} color={colors.primaryLight} />
+              }
+              title={`${selectedCategory} kommt später`}
+              description="Aktuell bauen wir zuerst die Anime-Suche. Serien und Filme folgen anschließend."
+            />
+          )}
+
+          {selectedCategory === "Anime" && !hasSearchQuery && (
+            <EmptyState
+              icon={
+                <AppIcon name="compass" size={32} color={colors.primaryLight} />
+              }
+              title="Finde etwas Neues"
+              description="Gib einen Titel ein, um Anime zu entdecken."
+            />
+          )}
+
+          {selectedCategory === "Anime" && hasSearchQuery && !canSearch && (
+            <EmptyState
+              icon={
+                <AppIcon name="compass" size={32} color={colors.primaryLight} />
+              }
+              title="Weiter suchen"
+              description="Gib mindestens zwei Zeichen ein."
+            />
+          )}
+
+          {selectedCategory === "Anime" && canSearch && isLoading && (
+            <View className="items-center py-12">
+              <ActivityIndicator size="large" color={colors.primary} />
+              <Text className="mt-3 text-text-secondary">
+                Anime werden gesucht ...
+              </Text>
+            </View>
+          )}
+
+          {selectedCategory === "Anime" && canSearch && isError && (
+            <View className="rounded-xl border border-border bg-surface p-4">
+              <Text className="font-semibold text-error">
+                Suche fehlgeschlagen
+              </Text>
+              <Text className="mt-2 text-sm text-text-secondary">
+                {error.message}
+              </Text>
+            </View>
+          )}
+
+          {selectedCategory === "Anime" &&
+            canSearch &&
+            !isLoading &&
+            !isError &&
+            data && (
+              <View>
+                {data.media.length > 0 ? (
+                  <>
+                    <View className="gap-3">
+                      {data.media.map((anime) => (
+                        <AnimeCard key={anime.id} anime={anime} />
+                      ))}
+                    </View>
+
+                    <Pagination
+                      currentPage={data.pageInfo.currentPage}
+                      hasNextPage={data.pageInfo.hasNextPage}
+                      onPageChange={setPage}
+                      disabled={isLoading}
+                    />
+                  </>
+                ) : (
+                  <EmptyState
+                    icon={
+                      <AppIcon
+                        name="compass"
+                        size={32}
+                        color={colors.primaryLight}
+                      />
+                    }
+                    title="Keine Ergebnisse"
+                    description="Wir konnten leider keinen passenden Anime finden."
+                  />
+                )}
+              </View>
+            )}
+        </>
+      )}
     </ScreenContainer>
   );
 }

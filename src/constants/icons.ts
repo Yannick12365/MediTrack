@@ -13,6 +13,7 @@ import {
     SlidersHorizontal,
     Star,
     User,
+    WifiOff,
     X,
     type LucideIcon,
 } from "lucide-react-native";
@@ -34,6 +35,7 @@ export const ICONS = {
   clock: Clock,
   filter: Filter,
   sliders: SlidersHorizontal,
+  wifiOff: WifiOff,
 } as const;
 
 // Erlaubte Icon-Namen automatisch ableiten
