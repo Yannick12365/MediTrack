@@ -7,7 +7,6 @@ MediTrack ist eine private Android-App, mit der du deinen persönlichen Medienko
 ## ✨ Features
 
 ### Anime
-
 - Anime suchen und zur eigenen Liste hinzufügen
 - Anime mit zugehörigen Staffeln, Filmen und Specials gruppieren
 - Episodenfortschritt individuell verwalten
@@ -15,30 +14,49 @@ MediTrack ist eine private Android-App, mit der du deinen persönlichen Medienko
 - Gesamtfortschritt eines Anime verfolgen
 - Persönliche Anime-Bibliothek verwalten
 
-### Serien
-
+### Serien 
 - Serien suchen und hinzufügen
 - Staffeln und Episoden verwalten
 - Persönlichen Fortschritt verfolgen
 
-### Filme
-
+### Filme 
 - Filme suchen und hinzufügen
 - Gesehen-Status verwalten
 - Persönliche Filmbibliothek aufbauen
 
+## 🏗️ Architektur
+
+MediTrack basiert auf einer modularen und erweiterbaren Architektur. Die Anwendung ist in verschiedene Schichten unterteilt, um Benutzeroberfläche, Geschäftslogik und Datenhaltung voneinander zu trennen.
+
+### Architekturdiagramm
+
+### Verantwortlichkeiten
+
+| Komponente | Aufgabe |
+|---|---|
+| Expo Router | Navigation und Routing |
+| NativeWind | Utility-first Styling der Benutzeroberfläche |
+| Theme | Zentrale Verwaltung von Farben, Typografie und Designwerten |
+| TanStack Query | API-Abfragen und Caching |
+| API Services | Kommunikation mit externen Schnittstellen |
+| Repositories | Abstraktion des Datenbankzugriffs |
+| SQLite | Lokale Speicherung persönlicher Daten |
+
+Die Architektur wird zunächst für die Anime-Verwaltung umgesetzt. Die Trennung der einzelnen Schichten ermöglicht es, später weitere Medienbereiche wie Serien und Filme zu integrieren.
+
 ## 🛠️ Technologie-Stack
 
-| Technologie         | Verwendung               |
-| ------------------- | ------------------------ |
-| React Native        | Mobile App               |
-| Expo                | Entwicklungsumgebung     |
-| TypeScript          | Programmiersprache       |
-| Expo Router         | Navigation               |
-| SQLite              | Lokale Datenspeicherung  |
-| AniList GraphQL API | Anime-Daten              |
-| TanStack Query      | API-Abfragen und Caching |
-| Lucide React Native | Icons                    |
+| Technologie | Verwendung |
+|---|---|
+| React Native | Mobile App |
+| Expo | Entwicklungsumgebung |
+| TypeScript | Programmiersprache |
+| Expo Router | Navigation |
+| NativeWind | Styling mit Tailwind CSS |
+| SQLite | Lokale Datenspeicherung |
+| AniList GraphQL API | Anime-Daten |
+| TanStack Query | API-Abfragen und Caching |
+| Lucide React Native | Icons |
 
 ## 🎨 Design
 
@@ -48,6 +66,7 @@ MediTrack erhält ein modernes, minimalistisches Dark Theme.
 - Grüne Akzentfarben
 - Übersichtliche Karten und Listen
 - Zentrale Verwaltung von Farben und Typografie
+- Einheitliche Abstände und Rundungen
 - Fokus auf einfache Bedienbarkeit
 
 ## 🔗 Datenquellen
@@ -57,4 +76,4 @@ MediTrack erhält ein modernes, minimalistisches Dark Theme.
 
 ---
 
-_Developed as a personal project._
+*Developed as a personal project.*
