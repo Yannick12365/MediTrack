@@ -1,70 +1,91 @@
 import { useEffect, useState } from "react";
-import {
-    LayoutAnimation,
-    Modal,
-    Platform,
-    Pressable,
-    Text,
-    UIManager,
-    View,
-} from "react-native";
+import { Modal, Pressable, Text, View } from "react-native";
 
 import AppIcon from "@/components/ui/AppIcon";
 import { colors } from "@/theme";
-
-import MediaProgressEditor from "./MediaProgressEditor";
 import MediaStatusSelector, { type MediaStatus } from "./MediaStatusSelector";
-
-if (
-  Platform.OS === "android" &&
-  UIManager.setLayoutAnimationEnabledExperimental
-) {
-  UIManager.setLayoutAnimationEnabledExperimental(true);
-}
 
 interface MediaProgressModalProps {
   visible: boolean;
   title: string;
-  totalEpisodes: number | null;
-  showProgress: boolean;
-  initialStatus?: MediaStatus;
-  initialProgress?: number;
+  totalEpisodes?: number | null;
+  showProgress?: boolean;
+  initialStatus: MediaStatus;
+  initialProgress: number;
   onClose: () => void;
   onConfirm: (status: MediaStatus, progress: number) => void;
+  onDelete?: () => Promise<void> | void;
 }
 
 export default function MediaProgressModal({
   visible,
   title,
   totalEpisodes,
-  showProgress,
-  initialStatus = "planned",
-  initialProgress = 0,
+  showProgress = false,
+  initialStatus,
+  initialProgress,
   onClose,
   onConfirm,
+  onDelete,
 }: MediaProgressModalProps) {
   const [selectedStatus, setSelectedStatus] =
     useState<MediaStatus>(initialStatus);
 
   const [progress, setProgress] = useState(initialProgress);
 
+  const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false);
+
+  const [isDeleting, setIsDeleting] = useState(false);
+
   useEffect(() => {
     if (visible) {
       setSelectedStatus(initialStatus);
       setProgress(initialProgress);
+      setShowDeleteConfirmation(false);
+      setIsDeleting(false);
     }
   }, [visible, initialStatus, initialProgress]);
-
-  function handleStatusChange(status: MediaStatus) {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-
-    setSelectedStatus(status);
-  }
 
   function handleConfirm() {
     onConfirm(selectedStatus, progress);
     onClose();
   }
+
+  function handleDelete() {
+    setShowDeleteConfirmation(true);
+  }
+
+  async function confirmDelete() {
+    if (!onDelete || isDeleting) {
+      return;
+    }
+
+    try {
+      setIsDeleting(true);
+      await onDelete();
+      setShowDeleteConfirmation(false);
+    } catch (error) {
+      console.error("Löschen fehlgeschlagen:", error);
+    } finally {
+      setIsDeleting(false);
+    }
+  }
+
+  function changeProgress(amount: number) {
+    setProgress((current) => {
+      const next = current + amount;
+
+      return Math.max(
+        0,
+        totalEpisodes != null ? Math.min(next, totalEpisodes) : next,
+      );
+    });
+  }
+
+  const percentage =
+    totalEpisodes && totalEpisodes > 0
+      ? Math.round((progress / totalEpisodes) * 100)
+      : 0;
 
   return (
     <Modal
@@ -73,54 +94,163 @@ export default function MediaProgressModal({
       animationType="fade"
       onRequestClose={onClose}
     >
-      <View className="flex-1 items-center justify-center bg-black/70 px-5">
-        <View className="w-full max-w-[480px] gap-5 rounded-2xl border border-border bg-surface p-5">
-          {/* Kopfbereich */}
-          <View className="flex-row items-start justify-between">
-            <View className="flex-1 gap-1 pr-3">
-              <Text className="text-lg font-bold text-text">
-                Status festlegen
-              </Text>
+      <View className="flex-1 justify-center bg-black/70 px-5 py-6">
+        <View
+          className="self-center w-full max-w-md rounded-2xl border border-border bg-surface p-4"
+          style={{ maxHeight: "85%" }}
+        >
+          <View className="mb-3 flex-row items-center justify-between">
+            <Text className="flex-1 text-lg font-bold text-text">{title}</Text>
 
-              <Text className="text-sm text-text-secondary">{title}</Text>
-            </View>
-
-            <Pressable onPress={onClose} className="p-1">
-              <AppIcon name="close" color={colors.textSecondary} />
+            <Pressable onPress={onClose} hitSlop={10}>
+              <AppIcon name="close" size={22} color={colors.textSecondary} />
             </Pressable>
           </View>
 
-          {/* Statusauswahl */}
-          <MediaStatusSelector
-            value={selectedStatus}
-            onChange={handleStatusChange}
-          />
-
-          {/* Fortschritt wird nur bei "Schaue ich" angezeigt */}
-          {showProgress && selectedStatus === "watching" && (
-            <MediaProgressEditor
-              progress={progress}
-              totalEpisodes={totalEpisodes}
-              onChange={setProgress}
+          <View style={{ flexShrink: 1 }}>
+            <MediaStatusSelector
+              value={selectedStatus}
+              onChange={setSelectedStatus}
             />
+
+            {showProgress && selectedStatus === "watching" && (
+              <View className="mt-3 gap-3">
+                <Text className="font-semibold text-text">Fortschritt</Text>
+
+                <View className="flex-row items-center justify-between gap-3">
+                  <Pressable
+                    onPress={() => changeProgress(-1)}
+                    className="h-11 w-11 items-center justify-center rounded-xl bg-surfaceSecondary"
+                  >
+                    <AppIcon name="minus" size={20} color={colors.text} />
+                  </Pressable>
+
+                  <Text className="text-xl font-bold text-text">
+                    {progress}
+                    {totalEpisodes != null ? ` / ${totalEpisodes}` : ""}
+                  </Text>
+
+                  <Pressable
+                    onPress={() => changeProgress(1)}
+                    className="h-11 w-11 items-center justify-center rounded-xl bg-primary"
+                  >
+                    <AppIcon name="plus" size={20} color={colors.white} />
+                  </Pressable>
+                </View>
+
+                {totalEpisodes != null && totalEpisodes > 0 && (
+                  <View className="gap-2">
+                    <View className="h-2 overflow-hidden rounded-full bg-surfaceSecondary">
+                      <View
+                        className="h-full rounded-full bg-primary"
+                        style={{ width: `${percentage}%` }}
+                      />
+                    </View>
+
+                    <Text className="text-right text-sm text-textSecondary">
+                      {percentage} %
+                    </Text>
+                  </View>
+                )}
+              </View>
+            )}
+          </View>
+
+          {!showDeleteConfirmation && (
+            <View className="mt-4 gap-2">
+              <Pressable
+                onPress={handleConfirm}
+                className="items-center rounded-xl bg-primary p-3"
+              >
+                <Text className="font-bold text-white">Bestätigen</Text>
+              </Pressable>
+
+              <Pressable
+                onPress={onClose}
+                className="items-center rounded-xl border border-border p-3"
+              >
+                <Text className="font-semibold text-text">Abbrechen</Text>
+              </Pressable>
+            </View>
           )}
 
-          {/* Aktionen */}
-          <View className="flex-row gap-3">
+          {onDelete && !showDeleteConfirmation && (
             <Pressable
-              onPress={onClose}
-              className="flex-1 items-center justify-center rounded-lg border border-border p-3"
+              onPress={handleDelete}
+              style={{
+                backgroundColor: "rgba(239, 68, 68, 0.18)",
+                borderColor: "rgba(239, 68, 68, 0.6)",
+                borderWidth: 1,
+              }}
+              className="mt-2 flex-row items-center justify-center gap-2 rounded-xl p-3"
             >
-              <Text className="font-semibold text-text">Abbrechen</Text>
-            </Pressable>
+              <AppIcon name="close" size={18} color={colors.error} />
 
-            <Pressable
-              onPress={handleConfirm}
-              className="flex-1 items-center justify-center rounded-lg bg-primary p-3"
-            >
-              <Text className="font-semibold text-white">Bestätigen</Text>
+              <Text style={{ color: colors.error }} className="font-semibold">
+                Aus Liste entfernen
+              </Text>
             </Pressable>
-          </View>
+          )}
+
+          {onDelete && showDeleteConfirmation && (
+            <View
+              className="mt-4 gap-3 rounded-xl p-4"
+              style={{
+                backgroundColor: "rgba(239, 68, 68, 0.12)",
+                borderColor: "rgba(239, 68, 68, 0.55)",
+                borderWidth: 1,
+              }}
+            >
+              <View className="flex-row items-center gap-2">
+                <AppIcon name="info" size={20} color={colors.error} />
+
+                <Text
+                  className="flex-1 font-bold"
+                  style={{ color: colors.error }}
+                >
+                  Eintrag wirklich entfernen?
+                </Text>
+              </View>
+
+              <Text className="text-sm" style={{ color: colors.text }}>
+                „{title}“ wird dauerhaft aus deiner Liste entfernt.
+              </Text>
+
+              <View className="mt-1 flex-row gap-2">
+                <Pressable
+                  onPress={() => setShowDeleteConfirmation(false)}
+                  disabled={isDeleting}
+                  style={{
+                    backgroundColor: colors.surfaceSecondary,
+                    borderColor: colors.border,
+                    borderWidth: 1,
+                  }}
+                  className="flex-1 items-center rounded-lg p-3"
+                >
+                  <Text
+                    style={{ color: colors.text }}
+                    className="font-semibold"
+                  >
+                    Abbrechen
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={confirmDelete}
+                  disabled={isDeleting}
+                  style={{
+                    backgroundColor: colors.error,
+                    opacity: isDeleting ? 0.6 : 1,
+                  }}
+                  className="flex-1 items-center rounded-lg p-3"
+                >
+                  <Text className="font-bold text-white">
+                    {isDeleting ? "Entferne ..." : "Ja, entfernen"}
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
         </View>
       </View>
     </Modal>

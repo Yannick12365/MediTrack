@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
-    addMediaPart,
-    deleteMediaPart,
-    getMediaPartsByMediaId,
-    updateMediaPart,
-    updateMediaPartProgress,
-    updateMediaPartStatus,
+  addMediaPart,
+  deleteMediaPart,
+  getMediaPartsByMediaId,
+  updateMediaPart,
+  updateMediaPartProgress,
+  updateMediaPartStatus,
 } from "@/database/mediaPartRepository";
 
 import { getMediaByExternalId } from "@/database/mediaRepository";
@@ -125,9 +125,21 @@ export function useDeleteAnimeMediaPart() {
   return useMutation({
     mutationFn: (id: number) => deleteMediaPart(id),
 
-    onSuccess: () =>
-      queryClient.invalidateQueries({
+    onSuccess: async () => {
+      // Gespeicherte Anime-Bestandteile aktualisieren
+      await queryClient.invalidateQueries({
         queryKey: ANIME_PARTS_QUERY_KEY,
-      }),
+      });
+
+      // Meine Liste aktualisieren
+      await queryClient.invalidateQueries({
+        queryKey: ["library-media"],
+      });
+
+      // Gespeicherte Anime-Haupteinträge aktualisieren
+      await queryClient.invalidateQueries({
+        queryKey: ["saved-anime"],
+      });
+    },
   });
 }

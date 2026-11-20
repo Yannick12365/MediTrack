@@ -8,6 +8,7 @@ import { useToast } from "@/components/ui/toast/ToastProvider";
 
 import {
   useAnimeMediaParts,
+  useDeleteAnimeMediaPart,
   useSavedAnime,
   useUpdateAnimeMediaPart,
 } from "@/features/anime/hooks/useAnimeMediaParts";
@@ -49,6 +50,7 @@ function AnimeContentItem({ entry, anime, savedPart }: AnimeContentItemProps) {
 
   const saveAnimePart = useSaveAnimePart();
   const updateAnimePart = useUpdateAnimeMediaPart();
+  const deleteAnimePart = useDeleteAnimeMediaPart();
 
   const isSeason = entry.category === "season";
 
@@ -65,41 +67,64 @@ function AnimeContentItem({ entry, anime, savedPart }: AnimeContentItemProps) {
           ? (entry.episodes ?? progress)
           : progress;
 
-    if (savedPart) {
-      await updateAnimePart.mutateAsync({
-        id: savedPart.id,
-        status,
-        progress: finalProgress,
-      });
-    } else {
-      const result = await saveAnimePart.mutateAsync({
-        anime,
-        part: {
-          externalId: entry.id,
-          source: "anilist",
-          title: entry.title,
-          format: entry.format,
-          partType: entry.category,
-          seasonYear: entry.seasonYear,
-          coverImage: entry.coverImage.large,
-          totalEpisodes: entry.episodes,
-        },
-      });
+    try {
+      if (savedPart) {
+        await updateAnimePart.mutateAsync({
+          id: savedPart.id,
+          status,
+          progress: finalProgress,
+        });
+      } else {
+        const result = await saveAnimePart.mutateAsync({
+          anime,
+          part: {
+            externalId: entry.id,
+            source: "anilist",
+            title: entry.title,
+            format: entry.format,
+            partType: entry.category,
+            seasonYear: entry.seasonYear,
+            coverImage: entry.coverImage.large,
+            totalEpisodes: entry.episodes,
+          },
+        });
 
-      await updateAnimePart.mutateAsync({
-        id: result.part.id,
-        status,
-        progress: finalProgress,
-      });
+        await updateAnimePart.mutateAsync({
+          id: result.part.id,
+          status,
+          progress: finalProgress,
+        });
+      }
+
+      setIsModalVisible(false);
+      setIsExpanded(false);
+
+      showToast(
+        isNewEntry ? "Zur Liste hinzugefügt" : "Änderungen gespeichert",
+        "success",
+      );
+    } catch (error) {
+      console.error("Anime-Eintrag konnte nicht gespeichert werden:", error);
+      showToast("Speichern fehlgeschlagen", "error");
+    }
+  }
+
+  async function handleDelete() {
+    if (!savedPart) {
+      return;
     }
 
-    setIsModalVisible(false);
-    setIsExpanded(false);
+    try {
+      await deleteAnimePart.mutateAsync(savedPart.id);
 
-    showToast(
-      isNewEntry ? "Zur Liste hinzugefügt" : "Änderungen gespeichert",
-      "success",
-    );
+      setIsModalVisible(false);
+      setIsExpanded(false);
+
+      showToast("Aus Liste entfernt", "success");
+    } catch (error) {
+      console.error("Anime-Eintrag konnte nicht entfernt werden:", error);
+      showToast("Entfernen fehlgeschlagen", "error");
+    }
   }
 
   return (
@@ -181,6 +206,7 @@ function AnimeContentItem({ entry, anime, savedPart }: AnimeContentItemProps) {
           initialProgress={savedProgress}
           onClose={() => setIsModalVisible(false)}
           onConfirm={handleConfirm}
+          onDelete={savedPart ? handleDelete : undefined}
         />
       </View>
     </View>

@@ -1,10 +1,10 @@
 import { getDatabase } from "./database";
 
 import type {
-    MediaPartRecord,
-    MediaSource,
-    MediaStatus,
-    NewMediaPart,
+  MediaPartRecord,
+  MediaSource,
+  MediaStatus,
+  NewMediaPart,
 } from "./types";
 
 /**
@@ -151,11 +151,31 @@ export async function updateMediaPartProgress(
 
 /**
  * Entfernt einen Bestandteil aus der persönlichen Liste.
+ * Wenn keine weiteren Bestandteile vorhanden sind,
+ * wird auch der übergeordnete Anime entfernt.
  */
 export async function deleteMediaPart(id: number): Promise<void> {
   const db = await getDatabase();
 
+  const part = await db.getFirstAsync<{ media_id: number }>(
+    "SELECT media_id FROM media_parts WHERE id = ?",
+    id,
+  );
+
+  if (!part) {
+    throw new Error("Der Bestandteil wurde nicht gefunden.");
+  }
+
   await db.runAsync("DELETE FROM media_parts WHERE id = ?", id);
+
+  const remainingParts = await db.getFirstAsync<{ count: number }>(
+    "SELECT COUNT(*) AS count FROM media_parts WHERE media_id = ?",
+    part.media_id,
+  );
+
+  if (remainingParts && remainingParts.count === 0) {
+    await db.runAsync("DELETE FROM media WHERE id = ?", part.media_id);
+  }
 }
 
 /**
