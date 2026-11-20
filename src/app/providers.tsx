@@ -1,14 +1,54 @@
 import type { ReactNode } from "react";
+import { useEffect, useState } from "react";
+import { ActivityIndicator, Text, View } from "react-native";
 
 import { QueryClientProvider } from "@tanstack/react-query";
 
+import { getDatabase } from "@/database/database";
 import { queryClient } from "@/lib/queryClient";
+import { colors } from "@/theme";
 
 interface ProvidersProps {
   children: ReactNode;
 }
 
 export default function Providers({ children }: ProvidersProps) {
+  const [databaseReady, setDatabaseReady] = useState(false);
+  const [databaseError, setDatabaseError] = useState<string | null>(null);
+
+  useEffect(() => {
+    async function initialize() {
+      try {
+        await getDatabase();
+        setDatabaseReady(true);
+      } catch (error) {
+        console.error("Datenbank konnte nicht initialisiert werden:", error);
+        setDatabaseError("Die Datenbank konnte nicht gestartet werden.");
+      }
+    }
+
+    initialize();
+  }, []);
+
+  if (databaseError) {
+    return (
+      <View className="flex-1 items-center justify-center bg-background p-6">
+        <Text className="text-center text-error">{databaseError}</Text>
+      </View>
+    );
+  }
+
+  if (!databaseReady) {
+    return (
+      <View className="flex-1 items-center justify-center bg-background">
+        <ActivityIndicator size="large" color={colors.primary} />
+        <Text className="mt-3 text-text-secondary">
+          MediTrack wird vorbereitet ...
+        </Text>
+      </View>
+    );
+  }
+
   return (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
