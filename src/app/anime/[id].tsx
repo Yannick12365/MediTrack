@@ -4,19 +4,20 @@ import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import ScreenContainer from "@/components/layout/ScreenContainer";
 import AppIcon from "@/components/ui/AppIcon";
 
+import AnimeContentSection from "@/features/anime/components/detail/AnimeContentSection";
 import AnimeDescription from "@/features/anime/components/detail/AnimeDescription";
 import AnimeGenres from "@/features/anime/components/detail/AnimeGenres";
 import AnimeHero from "@/features/anime/components/detail/AnimeHero";
 import AnimeInfo from "@/features/anime/components/detail/AnimeInfo";
 
-import { useAnimeDetail } from "@/features/anime/hooks/useAnimeDetail";
+import { useAnimeFranchise } from "@/features/anime/hooks/useAnimeFranchise";
 import { colors } from "@/theme";
 
 export default function AnimeDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const animeId = Number(id);
 
-  const { data: anime, isLoading, isError, refetch } = useAnimeDetail(animeId);
+  const { data, isLoading, isError, refetch } = useAnimeFranchise(animeId);
 
   if (isLoading) {
     return (
@@ -25,14 +26,14 @@ export default function AnimeDetailScreen() {
           <ActivityIndicator size="large" color={colors.primary} />
 
           <Text className="mt-4 text-text-secondary">
-            Anime-Details werden geladen ...
+            Anime und zugehörige Inhalte werden geladen ...
           </Text>
         </View>
       </ScreenContainer>
     );
   }
 
-  if (isError || !anime) {
+  if (isError || !data) {
     return (
       <ScreenContainer>
         <View className="flex-1 items-center justify-center gap-4 py-20">
@@ -63,6 +64,8 @@ export default function AnimeDetailScreen() {
     );
   }
 
+  const { anime, franchise } = data;
+
   return (
     <ScreenContainer>
       <View className="gap-8">
@@ -87,6 +90,31 @@ export default function AnimeDetailScreen() {
 
         {/* Beschreibung */}
         <AnimeDescription description={anime.description} />
+
+        {/* Zusammengehörige Anime-Inhalte */}
+        <View className="gap-6">
+          <View className="gap-1">
+            <Text className="text-xl font-bold text-text">Alle Inhalte</Text>
+
+            <Text className="text-sm text-text-secondary">
+              Zusammengehörige Einträge dieser Anime-Reihe
+            </Text>
+          </View>
+
+          <AnimeContentSection
+            title="Staffeln"
+            entries={[franchise.main, ...franchise.seasons]}
+          />
+
+          <AnimeContentSection title="Filme" entries={franchise.movies} />
+
+          <AnimeContentSection title="Specials" entries={franchise.specials} />
+
+          <AnimeContentSection
+            title="Weitere Inhalte"
+            entries={franchise.other}
+          />
+        </View>
       </View>
     </ScreenContainer>
   );
