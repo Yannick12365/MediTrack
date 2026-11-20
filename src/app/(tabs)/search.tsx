@@ -2,6 +2,7 @@ import ScreenContainer from "@/components/layout/ScreenContainer";
 import SectionHeader from "@/components/layout/SectionHeader";
 import OfflineState from "@/components/ui/OfflineState";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
+import { router } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 
@@ -14,6 +15,7 @@ import AnimeCard from "@/features/anime/components/AnimeCard";
 import Pagination from "@/features/anime/components/Pagination";
 import { useAnimeSearch } from "@/features/anime/hooks/useAnimeSearch";
 
+import { AniListMedia } from "@/features/anime/types/anilist";
 import { colors } from "@/theme";
 import type { MediaCategory } from "@/types/media";
 
@@ -134,8 +136,17 @@ export default function SearchScreen() {
                 {data.media.length > 0 ? (
                   <>
                     <View className="gap-3">
-                      {data.media.map((anime) => (
-                        <AnimeCard key={anime.id} anime={anime} />
+                      {data.media.map((anime: AniListMedia) => (
+                        <AnimeCard
+                          key={anime.id}
+                          anime={anime}
+                          onPress={() =>
+                            router.push({
+                              pathname: "/anime/[id]",
+                              params: { id: String(anime.id) },
+                            })
+                          }
+                        />
                       ))}
                     </View>
 

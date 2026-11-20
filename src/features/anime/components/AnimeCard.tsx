@@ -1,14 +1,13 @@
-import { Image, Text, View } from "react-native";
-
-import AppIcon from "@/components/ui/AppIcon";
 import { colors } from "@/theme";
+import { Image, Pressable, Text, View } from "react-native";
 import type { AniListMedia } from "../types/anilist";
 
 interface AnimeCardProps {
   anime: AniListMedia;
+  onPress: () => void;
 }
 
-export default function AnimeCard({ anime }: AnimeCardProps) {
+export default function AnimeCard({ anime, onPress }: AnimeCardProps) {
   const title =
     anime.title.english ??
     anime.title.romaji ??
@@ -16,7 +15,10 @@ export default function AnimeCard({ anime }: AnimeCardProps) {
     "Unbekannter Titel";
 
   return (
-    <View className="flex-row overflow-hidden rounded-xl border border-border bg-surface">
+    <Pressable
+      onPress={onPress}
+      className="flex-row overflow-hidden rounded-xl border border-border bg-surface"
+    >
       <Image
         source={{ uri: anime.coverImage.large }}
         className="h-40 w-28"
@@ -29,8 +31,7 @@ export default function AnimeCard({ anime }: AnimeCardProps) {
         </Text>
 
         <Text className="mt-2 text-sm text-text-secondary">
-          {anime.seasonYear ?? "Unbekanntes Jahr"}
-          {" · "}
+          {anime.seasonYear ?? "Unbekanntes Jahr"} ·{" "}
           {anime.format ?? "Unbekanntes Format"}
         </Text>
 
@@ -40,14 +41,13 @@ export default function AnimeCard({ anime }: AnimeCardProps) {
 
         {anime.averageScore !== null && (
           <View className="mt-3 flex-row items-center gap-1">
-            <AppIcon name="star" size={14} color={colors.primaryLight} />
-
+            <Text style={{ color: colors.primaryLight }}>★</Text>
             <Text className="text-sm font-semibold text-text">
               {anime.averageScore / 10}/10
             </Text>
           </View>
         )}
       </View>
-    </View>
+    </Pressable>
   );
 }
