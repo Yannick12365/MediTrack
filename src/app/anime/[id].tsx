@@ -11,10 +11,12 @@ import AnimeHero from "@/features/anime/components/detail/AnimeHero";
 import AnimeInfo from "@/features/anime/components/detail/AnimeInfo";
 
 import { useAnimeFranchise } from "@/features/anime/hooks/useAnimeFranchise";
+
 import { colors } from "@/theme";
 
 export default function AnimeDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+
   const animeId = Number(id);
 
   const { data, isLoading, isError, refetch } = useAnimeFranchise(animeId);
@@ -22,10 +24,10 @@ export default function AnimeDetailScreen() {
   if (isLoading) {
     return (
       <ScreenContainer safeAreaBottom>
-        <View className="flex-1 items-center justify-center py-20">
+        <View className="flex-1 items-center justify-center gap-3">
           <ActivityIndicator size="large" color={colors.primary} />
 
-          <Text className="mt-4 text-text-secondary">
+          <Text className="text-text-secondary">
             Anime und zugehörige Inhalte werden geladen ...
           </Text>
         </View>
@@ -36,8 +38,8 @@ export default function AnimeDetailScreen() {
   if (isError || !data) {
     return (
       <ScreenContainer safeAreaBottom>
-        <View className="flex-1 items-center justify-center gap-4 py-20">
-          <AppIcon name="wifiOff" size={36} color={colors.textMuted} />
+        <View className="flex-1 items-center justify-center gap-4">
+          <AppIcon name="wifiOff" size={40} color={colors.textSecondary} />
 
           <Text className="text-xl font-bold text-text">
             Anime konnte nicht geladen werden
@@ -49,15 +51,16 @@ export default function AnimeDetailScreen() {
 
           <Pressable
             onPress={() => refetch()}
-            className="rounded-xl bg-primary px-5 py-3"
+            className="rounded-lg bg-primary px-5 py-3"
           >
             <Text className="font-semibold text-white">Erneut versuchen</Text>
           </Pressable>
 
-          <Pressable onPress={() => router.back()}>
-            <Text className="font-semibold text-text-secondary">
-              Zurück zur Suche
-            </Text>
+          <Pressable
+            onPress={() => router.back()}
+            className="rounded-lg border border-border px-5 py-3"
+          >
+            <Text className="font-semibold text-text">Zurück zur Suche</Text>
           </Pressable>
         </View>
       </ScreenContainer>
@@ -69,20 +72,20 @@ export default function AnimeDetailScreen() {
   return (
     <ScreenContainer safeAreaBottom>
       <View className="gap-8">
-        {/* Zurück-Button */}
+        {/* Zurück zur Suche */}
         <Pressable
           onPress={() => router.back()}
           className="flex-row items-center gap-2 self-start"
         >
-          <AppIcon name="chevronLeft" size={22} color={colors.primaryLight} />
+          <AppIcon name="chevronLeft" color={colors.primary} />
 
-          <Text className="font-semibold text-text">Zurück zur Suche</Text>
+          <Text className="font-semibold text-primary">Zurück</Text>
         </Pressable>
 
-        {/* Anime-Kopfbereich */}
+        {/* Anime-Kopfdaten */}
         <AnimeHero anime={anime} />
 
-        {/* Anime-Informationen */}
+        {/* Allgemeine Informationen */}
         <AnimeInfo anime={anime} />
 
         {/* Genres */}
@@ -91,13 +94,14 @@ export default function AnimeDetailScreen() {
         {/* Beschreibung */}
         <AnimeDescription description={anime.description} />
 
-        {/* Zusammengehörige Anime-Inhalte */}
+        {/* Einzelne Inhalte */}
         <View className="gap-6">
           <View className="gap-1">
             <Text className="text-xl font-bold text-text">Alle Inhalte</Text>
 
             <Text className="text-sm text-text-secondary">
-              Zusammengehörige Einträge dieser Anime-Reihe
+              Füge einzelne Staffeln, Filme und Specials zu deiner persönlichen
+              Liste hinzu und verwalte deinen Fortschritt.
             </Text>
           </View>
 

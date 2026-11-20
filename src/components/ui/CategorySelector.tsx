@@ -1,18 +1,22 @@
 import { MEDIA_CATEGORIES, type MediaCategory } from "@/types/media";
 import { Pressable, Text, View } from "react-native";
 
+type SelectableCategory = MediaCategory | "Alle";
+
 interface CategorySelectorProps {
-  selectedCategory: MediaCategory;
-  onCategoryChange: (category: MediaCategory) => void;
+  selectedCategory: SelectableCategory;
+  onCategoryChange: (category: SelectableCategory) => void;
+  categories?: SelectableCategory[];
 }
 
 export default function CategorySelector({
   selectedCategory,
   onCategoryChange,
+  categories = MEDIA_CATEGORIES,
 }: CategorySelectorProps) {
   return (
-    <View className="flex-row gap-3">
-      {MEDIA_CATEGORIES.map((category) => {
+    <View className="flex-row flex-wrap gap-3">
+      {categories.map((category) => {
         const isSelected = selectedCategory === category;
 
         return (

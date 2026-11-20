@@ -1,23 +1,22 @@
 import ScreenContainer from "@/components/layout/ScreenContainer";
 import SectionHeader from "@/components/layout/SectionHeader";
-import OfflineState from "@/components/ui/OfflineState";
-import { useNetworkStatus } from "@/hooks/useNetworkStatus";
-import { router } from "expo-router";
-import { useState } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
-
 import AppIcon from "@/components/ui/AppIcon";
 import CategorySelector from "@/components/ui/CategorySelector";
 import EmptyState from "@/components/ui/EmptyState";
+import OfflineState from "@/components/ui/OfflineState";
 import SearchInput from "@/components/ui/SearchInput";
 
 import AnimeCard from "@/features/anime/components/AnimeCard";
 import Pagination from "@/features/anime/components/Pagination";
 import { useAnimeSearch } from "@/features/anime/hooks/useAnimeSearch";
 
-import { AniListMedia } from "@/features/anime/types/anilist";
+import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { colors } from "@/theme";
 import type { MediaCategory } from "@/types/media";
+
+import { router } from "expo-router";
+import { useState } from "react";
+import { ActivityIndicator, Text, View } from "react-native";
 
 export default function SearchScreen() {
   const [selectedCategory, setSelectedCategory] =
@@ -40,8 +39,8 @@ export default function SearchScreen() {
     setPage(1);
   }
 
-  function handleCategoryChange(category: MediaCategory) {
-    setSelectedCategory(category);
+  function handleCategoryChange(category: MediaCategory | "Alle") {
+    setSelectedCategory(category === "Alle" ? "Anime" : category);
     setPage(1);
   }
 
@@ -52,6 +51,7 @@ export default function SearchScreen() {
         title="Suche"
         subtitle="Finde deine nächsten Lieblings-Titel."
       />
+
       {isConnected === false ? (
         <OfflineState />
       ) : isConnected === null ? (
@@ -136,7 +136,7 @@ export default function SearchScreen() {
                 {data.media.length > 0 ? (
                   <>
                     <View className="gap-3">
-                      {data.media.map((anime: AniListMedia) => (
+                      {data.media.map((anime) => (
                         <AnimeCard
                           key={anime.id}
                           anime={anime}
