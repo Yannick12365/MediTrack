@@ -5,10 +5,8 @@ import ScreenContainer from "@/components/layout/ScreenContainer";
 import AppIcon from "@/components/ui/AppIcon";
 
 import AnimeContentSection from "@/features/anime/components/detail/AnimeContentSection";
-import AnimeDescription from "@/features/anime/components/detail/AnimeDescription";
 import AnimeGenres from "@/features/anime/components/detail/AnimeGenres";
 import AnimeHero from "@/features/anime/components/detail/AnimeHero";
-import AnimeInfo from "@/features/anime/components/detail/AnimeInfo";
 
 import { useAnimeFranchise } from "@/features/anime/hooks/useAnimeFranchise";
 
@@ -69,7 +67,6 @@ export default function AnimeDetailScreen() {
 
   const { anime, franchise } = data;
 
-  // Einheitliche Daten für die Datenbank-Speicherung.
   const animeData = {
     id: anime.id,
     title:
@@ -83,7 +80,6 @@ export default function AnimeDetailScreen() {
   return (
     <ScreenContainer safeAreaBottom>
       <View className="gap-8">
-        {/* Zurück zur Suche */}
         <Pressable
           onPress={() => router.back()}
           className="flex-row items-center gap-2 self-start"
@@ -93,19 +89,13 @@ export default function AnimeDetailScreen() {
           <Text className="font-semibold text-primary">Zurück</Text>
         </Pressable>
 
-        {/* Anime-Kopfdaten */}
+        {/* Hauptbild und Titel des Gesamtwerks */}
         <AnimeHero anime={anime} />
 
-        {/* Allgemeine Informationen */}
-        <AnimeInfo anime={anime} />
-
-        {/* Genres */}
+        {/* Genres des Gesamtwerks */}
         <AnimeGenres genres={anime.genres} />
 
-        {/* Beschreibung */}
-        <AnimeDescription description={anime.description} />
-
-        {/* Einzelne Inhalte */}
+        {/* Einzelne Staffeln, Filme und Specials */}
         <View className="gap-6">
           <View className="gap-1">
             <Text className="text-xl font-bold text-text">Alle Inhalte</Text>

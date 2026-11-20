@@ -6,6 +6,9 @@ import type { MediaStatus } from "@/components/media/MediaStatusSelector";
 import AppIcon from "@/components/ui/AppIcon";
 import { useToast } from "@/components/ui/toast/ToastProvider";
 
+import AnimeDescription from "@/features/anime/components/detail/AnimeDescription";
+import AnimeInfo from "@/features/anime/components/detail/AnimeInfo";
+
 import {
   useAnimeMediaParts,
   useDeleteAnimeMediaPart,
@@ -168,15 +171,23 @@ function AnimeContentItem({ entry, anime, savedPart }: AnimeContentItemProps) {
 
         {isExpanded && (
           <View className="gap-4 border-t border-border p-4">
-            <View className="gap-1">
-              <Text className="text-sm text-text-secondary">Episoden</Text>
+            <AnimeInfo anime={entry} />
 
-              <Text className="font-semibold text-text">
-                {entry.episodes !== null
-                  ? `${entry.episodes} Episoden`
-                  : "Episodenanzahl unbekannt"}
-              </Text>
-            </View>
+            {entry.description && (
+              <AnimeDescription description={entry.description} />
+            )}
+
+            {isSeason && (
+              <View className="gap-1">
+                <Text className="text-sm text-text-secondary">Episoden</Text>
+
+                <Text className="font-semibold text-text">
+                  {entry.episodes !== null
+                    ? `${entry.episodes} Episoden`
+                    : "Episodenanzahl unbekannt"}
+                </Text>
+              </View>
+            )}
 
             <Pressable
               onPress={() => setIsModalVisible(true)}

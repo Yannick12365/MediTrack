@@ -1,7 +1,7 @@
 import type {
-    AniListAnimeDetail,
-    AniListRelatedMedia,
-    AniListRelation,
+  AniListAnimeDetail,
+  AniListRelatedMedia,
+  AniListRelation,
 } from "../types/anilist";
 
 import type { AnimeFranchiseEntry } from "../services/animeFranchise";
@@ -12,8 +12,21 @@ export interface GroupedAnimeContent {
   id: number;
   title: string;
   format: string | null;
+  status: string | null;
   episodes: number | null;
   seasonYear: number | null;
+  averageScore: number | null;
+  description: string | null;
+  startDate: {
+    year: number | null;
+    month: number | null;
+    day: number | null;
+  };
+  endDate: {
+    year: number | null;
+    month: number | null;
+    day: number | null;
+  };
   coverImage: {
     large: string;
     medium: string;
@@ -68,8 +81,13 @@ function createContent(
     id: media.id,
     title: getAnimeTitle(media),
     format: media.format,
+    status: media.status,
     episodes: media.episodes,
     seasonYear: media.seasonYear,
+    averageScore: media.averageScore,
+    description: media.description,
+    startDate: media.startDate,
+    endDate: media.endDate,
     coverImage: media.coverImage,
     relationType,
     category: getContentCategory(media.format),

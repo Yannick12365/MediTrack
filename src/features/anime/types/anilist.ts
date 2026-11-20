@@ -76,21 +76,24 @@ export type AniListRelationType =
   | "CONTAINS"
   | "OTHER";
 
-export interface AniListRelatedMedia {
-  id: number;
-  title: {
-    romaji: string;
-    english: string | null;
-    native: string | null;
+export interface AniListRelatedMedia extends AniListMedia {
+  description: string | null;
+  startDate: {
+    year: number | null;
+    month: number | null;
+    day: number | null;
   };
-  coverImage: {
-    large: string;
-    medium: string;
+  endDate: {
+    year: number | null;
+    month: number | null;
+    day: number | null;
   };
-  episodes: number | null;
-  seasonYear: number | null;
-  format: string | null;
-  status: string | null;
+  studios: {
+    nodes: {
+      id: number;
+      name: string;
+    }[];
+  };
 }
 
 export interface AniListRelation {

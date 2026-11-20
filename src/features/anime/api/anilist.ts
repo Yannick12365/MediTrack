@@ -186,9 +186,27 @@ const ANIME_RELATIONS_QUERY = `
               medium
             }
             episodes
+            averageScore
             seasonYear
             format
             status
+            description(asHtml: false)
+            startDate {
+              year
+              month
+              day
+            }
+            endDate {
+              year
+              month
+              day
+            }
+            studios {
+              nodes {
+                id
+                name
+              }
+            }
           }
         }
       }
