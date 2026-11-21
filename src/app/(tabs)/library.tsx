@@ -7,6 +7,7 @@ import LibraryCategoryFilter from "@/features/library/components/LibraryCategory
 import LibraryEmptyState from "@/features/library/components/LibraryEmptyState";
 import LibraryHeader from "@/features/library/components/LibraryHeader";
 import LibraryMediaCard from "@/features/library/components/LibraryMediaCard";
+import LibraryStats from "@/features/library/components/LibraryStats";
 import LibraryStatusFilter from "@/features/library/components/LibraryStatusFilter";
 import { useLibraryMedia } from "@/features/library/hooks/useLibraryMedia";
 
@@ -29,12 +30,26 @@ export default function LibraryScreen() {
     status: status === "Alle" ? undefined : status,
   });
 
+  const { data: allMedia } = useLibraryMedia();
+  const totalCount = allMedia?.length ?? 0;
+
+  const watchingCount =
+    allMedia?.filter((item) => item.status === "watching").length ?? 0;
+
+  const completedCount =
+    allMedia?.filter((item) => item.status === "completed").length ?? 0;
+
   const hasFilters = category !== "Alle" || status !== "Alle";
 
   return (
     <ScreenContainer>
       <View className="gap-7">
         <LibraryHeader />
+        <LibraryStats
+          total={totalCount}
+          watching={watchingCount}
+          completed={completedCount}
+        />
 
         <View className="gap-3">
           <Text className="text-base font-bold text-text">Kategorie</Text>
