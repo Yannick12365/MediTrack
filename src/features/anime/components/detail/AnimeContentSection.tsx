@@ -55,8 +55,6 @@ function AnimeContentItem({ entry, anime, savedPart }: AnimeContentItemProps) {
   const updateAnimePart = useUpdateAnimeMediaPart();
   const deleteAnimePart = useDeleteAnimeMediaPart();
 
-  const isSeason = entry.category === "season";
-
   const savedStatus = savedPart?.status ?? null;
   const savedProgress = savedPart?.progress ?? 0;
 
@@ -149,7 +147,7 @@ function AnimeContentItem({ entry, anime, savedPart }: AnimeContentItemProps) {
             {savedStatus !== null && (
               <Text className="text-sm text-primary">
                 {STATUS_LABELS[savedStatus]}
-                {savedStatus === "watching" && isSeason
+                {savedStatus === "watching"
                   ? ` · ${savedProgress}/${entry.episodes ?? "?"} Folgen`
                   : ""}
               </Text>
@@ -177,18 +175,6 @@ function AnimeContentItem({ entry, anime, savedPart }: AnimeContentItemProps) {
               <AnimeDescription description={entry.description} />
             )}
 
-            {isSeason && (
-              <View className="gap-1">
-                <Text className="text-sm text-text-secondary">Episoden</Text>
-
-                <Text className="font-semibold text-text">
-                  {entry.episodes !== null
-                    ? `${entry.episodes} Episoden`
-                    : "Episodenanzahl unbekannt"}
-                </Text>
-              </View>
-            )}
-
             <Pressable
               onPress={() => setIsModalVisible(true)}
               className="flex-row items-center justify-center gap-2 rounded-lg bg-primary p-3"
@@ -212,7 +198,6 @@ function AnimeContentItem({ entry, anime, savedPart }: AnimeContentItemProps) {
           visible={isModalVisible}
           title={entry.title}
           totalEpisodes={entry.episodes}
-          showProgress={isSeason}
           initialStatus={savedStatus ?? "planned"}
           initialProgress={savedProgress}
           onClose={() => setIsModalVisible(false)}

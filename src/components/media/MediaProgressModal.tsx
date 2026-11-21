@@ -9,7 +9,6 @@ interface MediaProgressModalProps {
   visible: boolean;
   title: string;
   totalEpisodes?: number | null;
-  showProgress?: boolean;
   initialStatus: MediaStatus;
   initialProgress: number;
   onClose: () => void;
@@ -21,7 +20,6 @@ export default function MediaProgressModal({
   visible,
   title,
   totalEpisodes,
-  showProgress = false,
   initialStatus,
   initialProgress,
   onClose,
@@ -113,7 +111,7 @@ export default function MediaProgressModal({
               onChange={setSelectedStatus}
             />
 
-            {showProgress && selectedStatus === "watching" && (
+            {selectedStatus === "watching" && (
               <View className="mt-3 gap-3">
                 <Text className="font-semibold text-text">Fortschritt</Text>
 
