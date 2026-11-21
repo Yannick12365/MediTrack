@@ -17,7 +17,7 @@ import LibraryViewToggle, {
 import { useLibraryMedia } from "@/features/library/hooks/useLibraryMedia";
 import { colors } from "@/theme";
 import type { MediaCategoryFilter, MediaStatusFilter } from "@/types/media";
-
+import { router } from "expo-router";
 export default function LibraryScreen() {
   const [category, setCategory] = useState<MediaCategoryFilter>("Alle");
   const [viewMode, setViewMode] = useState<LibraryViewMode>("franchise");
@@ -127,6 +127,11 @@ export default function LibraryScreen() {
                       seasonCount={0}
                       movieCount={0}
                       specialCount={0}
+                      onPress={() => {
+                        if (item.source === "anilist") {
+                          router.push(`/anime/${item.external_id}`);
+                        }
+                      }}
                     />
                   ))
                 : media.map((item) => (
