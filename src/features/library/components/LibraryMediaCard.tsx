@@ -43,8 +43,16 @@ export default function LibraryMediaCard({ media }: LibraryMediaCardProps) {
           {media.title}
         </Text>
 
-        <Text className="text-xs text-text-secondary">{media.category}</Text>
-
+        <Text className="text-xs text-text-secondary">
+          {media.category} ·{" "}
+          {media.part_type === "season"
+            ? "Staffel"
+            : media.part_type === "movie"
+              ? "Film"
+              : media.part_type === "special"
+                ? "Special"
+                : "Sonstiger Titel"}
+        </Text>
         <View className="self-start rounded-lg bg-surface-secondary px-2.5 py-1">
           <Text className="text-xs font-semibold text-primary-light">
             {MEDIA_STATUS_LABELS[media.status]}

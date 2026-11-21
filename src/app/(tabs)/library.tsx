@@ -3,21 +3,23 @@ import { ActivityIndicator, Pressable, Text, View } from "react-native";
 
 import ScreenContainer from "@/components/layout/ScreenContainer";
 
+import AppIcon from "@/components/ui/AppIcon";
 import LibraryCategoryFilter from "@/features/library/components/LibraryCategoryFilter";
 import LibraryEmptyState from "@/features/library/components/LibraryEmptyState";
 import LibraryHeader from "@/features/library/components/LibraryHeader";
 import LibraryMediaCard from "@/features/library/components/LibraryMediaCard";
 import LibraryStats from "@/features/library/components/LibraryStats";
 import LibraryStatusFilter from "@/features/library/components/LibraryStatusFilter";
+import LibraryViewToggle, {
+  type LibraryViewMode,
+} from "@/features/library/components/LibraryViewToggle";
 import { useLibraryMedia } from "@/features/library/hooks/useLibraryMedia";
-
-import AppIcon from "@/components/ui/AppIcon";
 import { colors } from "@/theme";
 import type { MediaCategoryFilter, MediaStatusFilter } from "@/types/media";
 
 export default function LibraryScreen() {
   const [category, setCategory] = useState<MediaCategoryFilter>("Alle");
-
+  const [viewMode, setViewMode] = useState<LibraryViewMode>("franchise");
   const [status, setStatus] = useState<MediaStatusFilter>("Alle");
 
   const {
@@ -50,6 +52,7 @@ export default function LibraryScreen() {
           watching={watchingCount}
           completed={completedCount}
         />
+        <LibraryViewToggle selectedView={viewMode} onViewChange={setViewMode} />
 
         <View className="gap-3">
           <Text className="text-base font-bold text-text">Kategorie</Text>
