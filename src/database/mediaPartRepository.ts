@@ -53,6 +53,18 @@ export async function addMediaPart(
 }
 
 /**
+ * Lädt alle gespeicherten Einzelinhalte.
+ */
+export async function getAllMediaParts(): Promise<MediaPartRecord[]> {
+  const db = await getDatabase();
+
+  return db.getAllAsync<MediaPartRecord>(
+    `SELECT * FROM media_parts
+     ORDER BY created_at DESC`,
+  );
+}
+
+/**
  * Lädt alle Bestandteile eines Anime.
  */
 export async function getMediaPartsByMediaId(

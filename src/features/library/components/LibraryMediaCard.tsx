@@ -1,4 +1,5 @@
-import { Image, Text, View } from "react-native";
+import { router } from "expo-router";
+import { Image, Pressable, Text, View } from "react-native";
 
 import AppIcon from "@/components/ui/AppIcon";
 import type { MediaRecord } from "@/database/types";
@@ -17,8 +18,14 @@ export default function LibraryMediaCard({ media }: LibraryMediaCardProps) {
     ? Math.min((media.progress / media.total_episodes!) * 100, 100)
     : 0;
 
+  const canOpenDetail = media.source === "anilist";
+
   return (
-    <View className="flex-row gap-4 rounded-2xl border border-border bg-surface p-3">
+    <Pressable
+      disabled={!canOpenDetail}
+      onPress={() => router.push(`/anime/${media.external_id}`)}
+      className="flex-row gap-4 rounded-2xl border border-border bg-surface p-3 active:opacity-75"
+    >
       {media.cover_image ? (
         <Image
           source={{ uri: media.cover_image }}
@@ -59,6 +66,6 @@ export default function LibraryMediaCard({ media }: LibraryMediaCardProps) {
           </View>
         )}
       </View>
-    </View>
+    </Pressable>
   );
 }
