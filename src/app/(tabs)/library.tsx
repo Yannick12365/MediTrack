@@ -6,6 +6,7 @@ import ScreenContainer from "@/components/layout/ScreenContainer";
 import AppIcon from "@/components/ui/AppIcon";
 import LibraryCategoryFilter from "@/features/library/components/LibraryCategoryFilter";
 import LibraryEmptyState from "@/features/library/components/LibraryEmptyState";
+import LibraryFranchiseCard from "@/features/library/components/LibraryFranchiseCard";
 import LibraryHeader from "@/features/library/components/LibraryHeader";
 import LibraryMediaCard from "@/features/library/components/LibraryMediaCard";
 import LibraryStats from "@/features/library/components/LibraryStats";
@@ -112,9 +113,21 @@ export default function LibraryScreen() {
             </View>
           ) : media && media.length > 0 ? (
             <View className="gap-3">
-              {media.map((item) => (
-                <LibraryMediaCard key={item.id} media={item} />
-              ))}
+              {viewMode === "franchise"
+                ? media.map((item) => (
+                    <LibraryFranchiseCard
+                      key={item.id}
+                      title={item.title}
+                      coverImage={item.cover_image}
+                      status={item.status}
+                      seasonCount={0}
+                      movieCount={0}
+                      specialCount={0}
+                    />
+                  ))
+                : media.map((item) => (
+                    <LibraryMediaCard key={item.id} media={item} />
+                  ))}
             </View>
           ) : (
             <LibraryEmptyState hasFilters={hasFilters} />

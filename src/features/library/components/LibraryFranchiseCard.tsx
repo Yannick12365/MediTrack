@@ -60,9 +60,25 @@ export default function LibraryFranchiseCard({
           </Text>
         </View>
 
-        {details.length > 0 && (
-          <Text className="text-xs text-text-muted">{details.join(" · ")}</Text>
-        )}
+        <View className="flex-row flex-wrap gap-2">
+          <View className="rounded-lg bg-surface-secondary px-2 py-1">
+            <Text className="text-xs text-text-secondary">
+              {seasonCount} Staffeln
+            </Text>
+          </View>
+
+          <View className="rounded-lg bg-surface-secondary px-2 py-1">
+            <Text className="text-xs text-text-secondary">
+              {movieCount} Filme
+            </Text>
+          </View>
+
+          <View className="rounded-lg bg-surface-secondary px-2 py-1">
+            <Text className="text-xs text-text-secondary">
+              {specialCount} Specials
+            </Text>
+          </View>
+        </View>
       </View>
     </Pressable>
   );
