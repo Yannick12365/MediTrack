@@ -24,12 +24,6 @@ export default function LibraryFranchiseCard({
   specialCount,
   onPress,
 }: LibraryFranchiseCardProps) {
-  const details = [
-    seasonCount > 0 ? `${seasonCount} Staffeln` : null,
-    movieCount > 0 ? `${movieCount} Filme` : null,
-    specialCount > 0 ? `${specialCount} Specials` : null,
-  ].filter(Boolean);
-
   return (
     <Pressable
       onPress={onPress}
@@ -63,19 +57,19 @@ export default function LibraryFranchiseCard({
         <View className="flex-row flex-wrap gap-2">
           <View className="rounded-lg bg-surface-secondary px-2 py-1">
             <Text className="text-xs text-text-secondary">
-              {seasonCount} Staffeln
+              {seasonCount > 0 ? seasonCount : "—"} Staffeln
             </Text>
           </View>
 
           <View className="rounded-lg bg-surface-secondary px-2 py-1">
             <Text className="text-xs text-text-secondary">
-              {movieCount} Filme
+              {movieCount > 0 ? movieCount : "—"} Filme
             </Text>
           </View>
 
           <View className="rounded-lg bg-surface-secondary px-2 py-1">
             <Text className="text-xs text-text-secondary">
-              {specialCount} Specials
+              {specialCount > 0 ? specialCount : "—"} Specials
             </Text>
           </View>
         </View>

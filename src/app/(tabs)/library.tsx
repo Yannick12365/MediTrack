@@ -48,12 +48,14 @@ export default function LibraryScreen() {
     <ScreenContainer>
       <View className="gap-7">
         <LibraryHeader />
+        <LibraryViewToggle selectedView={viewMode} onViewChange={setViewMode} />
+
         <LibraryStats
           total={totalCount}
           watching={watchingCount}
           completed={completedCount}
+          viewMode={viewMode}
         />
-        <LibraryViewToggle selectedView={viewMode} onViewChange={setViewMode} />
 
         <View className="gap-3">
           <Text className="text-base font-bold text-text">Kategorie</Text>
@@ -77,9 +79,11 @@ export default function LibraryScreen() {
 
         <View className="gap-4">
           <View className="flex-row items-center justify-between">
-            <Text className="text-xl font-bold text-text">Deine Titel</Text>
+            <Text className="text-xl font-bold text-text">
+              {viewMode === "franchise" ? "Deine Franchises" : "Deine Titel"}
+            </Text>
 
-            {!isLoading && !isError && (
+            {!isLoading && !isError && viewMode === "individual" && (
               <Text className="text-sm text-text-muted">
                 {media?.length ?? 0} Einträge
               </Text>

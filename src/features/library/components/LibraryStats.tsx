@@ -1,30 +1,32 @@
 import { Text, View } from "react-native";
 
+import type { LibraryViewMode } from "./LibraryViewToggle";
+
 interface LibraryStatsProps {
   total: number;
   watching: number;
   completed: number;
+  viewMode: LibraryViewMode;
 }
 
 export default function LibraryStats({
   total,
   watching,
   completed,
+  viewMode,
 }: LibraryStatsProps) {
-  const stats = [
-    {
-      label: "Gesamt",
-      value: total,
-    },
-    {
-      label: "Schaue ich",
-      value: watching,
-    },
-    {
-      label: "Abgeschlossen",
-      value: completed,
-    },
-  ];
+  const stats =
+    viewMode === "franchise"
+      ? [
+          { label: "Franchises", value: "—" },
+          { label: "Schaue ich", value: "—" },
+          { label: "Abgeschlossen", value: "—" },
+        ]
+      : [
+          { label: "Gesamt", value: total },
+          { label: "Schaue ich", value: watching },
+          { label: "Abgeschlossen", value: completed },
+        ];
 
   return (
     <View className="flex-row gap-3">
