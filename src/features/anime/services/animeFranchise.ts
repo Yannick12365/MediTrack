@@ -11,13 +11,22 @@ export interface AnimeFranchiseEntry {
   relationType: AniListRelation["relationType"] | "MAIN";
 }
 
+const INCLUDED_FRANCHISE_RELATIONS: AniListRelation["relationType"][] = [
+  "PREQUEL",
+  "SEQUEL",
+  "PARENT",
+  "CONTAINS",
+  "SIDE_STORY",
+];
+
 /**
- * Ermittelt die vollständige, über AniList-Beziehungen verbundene Anime-Gruppe.
+ * Ermittelt die zusammengehörigen Inhalte einer Anime-Franchise.
  *
- * Alle Anime einer BFS-Ebene werden in einer einzigen Batch-Anfrage geladen.
- * Es gibt bewusst kein künstliches Größenlimit: Zyklen und doppelte Kanten
- * werden über visited verhindert. Nicht-Anime-Verknüpfungen (z. B. Manga)
- * werden ausgeschlossen.
+ * Es werden nur Beziehungen berücksichtigt, die eine inhaltliche Verbindung
+ * innerhalb einer Reihe beschreiben. Allgemeine Verweise wie OTHER,
+ * CHARACTER, ADAPTATION oder SOURCE dürfen keine weiteren Anime-Franchises
+ * in die Gruppe hineinziehen. Alle Anime einer BFS-Ebene werden gebündelt
+ * geladen; Zyklen und doppelte Kanten verhindert visited.
  */
 export async function getAnimeFranchise(
   mainAnime: AniListAnimeDetail,
@@ -37,9 +46,14 @@ export async function getAnimeFranchise(
       for (const relation of mediaWithRelations.relations.edges) {
         const relatedAnime = relation.node;
 
-        // AniList-Beziehungen können auch Manga enthalten. Diese gehören
-        // nicht in die Anime-Franchise.
-        if (relatedAnime.type !== "ANIME" || visited.has(relatedAnime.id)) {
+        // Nur echte Reihen-Beziehungen verfolgen. Insbesondere OTHER,
+        // CHARACTER, ADAPTATION und SOURCE würden fremde Anime-Reihen
+        // transitiv in diese Franchise hineinziehen.
+        if (
+          !INCLUDED_FRANCHISE_RELATIONS.includes(relation.relationType) ||
+          relatedAnime.type !== "ANIME" ||
+          visited.has(relatedAnime.id)
+        ) {
           continue;
         }
 
