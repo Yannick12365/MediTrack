@@ -89,10 +89,7 @@ export function useUpdateAnimeMediaPartProgress() {
     mutationFn: ({ id, progress }: { id: number; progress: number }) =>
       updateMediaPartProgress(id, progress),
 
-    onSuccess: () =>
-      queryClient.invalidateQueries({
-        queryKey: ANIME_PARTS_QUERY_KEY,
-      }),
+    onSuccess: () => invalidateAnimeLibrary(queryClient),
   });
 }
 
