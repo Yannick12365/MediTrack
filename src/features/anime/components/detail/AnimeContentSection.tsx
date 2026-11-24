@@ -10,7 +10,6 @@ import AnimeDescription from "@/features/anime/components/detail/AnimeDescriptio
 import AnimeInfo from "@/features/anime/components/detail/AnimeInfo";
 
 import {
-  useAnimeMediaParts,
   useDeleteAnimeMediaPart,
   useSavedAnimeMediaPart,
   useUpdateAnimeMediaPart,
@@ -265,12 +264,11 @@ function AnimeContentItemWithSavedPart({
   const { data: savedPart } = useSavedAnimeMediaPart(entry.id);
 
   return (
-            <AnimeContentItem
-      <AnimeContentItem
-        entry={entry}
-        anime={anime}
-        savedPart={savedPart ?? undefined}
-        alwaysExpanded={alwaysExpanded}
-      />
+    <AnimeContentItem
+      entry={entry}
+      anime={anime}
+      savedPart={savedPart ?? undefined}
+      alwaysExpanded={alwaysExpanded}
+    />
   );
 }
