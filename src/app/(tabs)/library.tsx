@@ -128,10 +128,6 @@ async function loadLibraryFranchises(
 /**
  * Berechnet den Status anhand der tatsächlich gespeicherten
  * Franchise-Bestandteile aus media_parts.
- *
- * 1. Alle Titel abgeschlossen -> completed
- * 2. Mindestens ein Titel wird geschaut -> watching
- * 3. Ansonsten -> planned
  */
 function getFranchiseStatus(
   franchise: LibraryFranchiseData,
@@ -147,8 +143,6 @@ function getFranchiseStatus(
     (part) => part.status === "completed",
   ).length;
 
-  // Nur wenn die Anzahl abgeschlossener Titel exakt
-  // der Gesamtzahl aller Franchise-Titel entspricht.
   if (
     franchise.totalTitleCount > 0 &&
     completedCount === franchise.totalTitleCount
@@ -156,36 +150,28 @@ function getFranchiseStatus(
     return "completed";
   }
 
-  // Schaue ich hat Vorrang vor Geplant.
   if (franchiseParts.some((part) => part.status === "watching")) {
     return "watching";
   }
 
-  // Auch fehlende oder geplante Titel verhindern abgeschlossen.
   return "planned";
 }
 
 export default function LibraryScreen() {
   const [category, setCategory] = useState<MediaCategoryFilter>("Alle");
-  const [viewMode, setViewMode] = useState<LibraryViewMode>("franchise");
-  const [status, setStatus] = useState<MediaStatusFilter>("Alle");
 
-  const filteredMediaQuery = useLibraryMedia({
-    category: category === "Alle" ? undefined : category,
-    status: status === "Alle" ? undefined : status,
-  });
+  // Die Einzelansicht wird standardmäßig geöffnet.
+  const [viewMode, setViewMode] = useState<LibraryViewMode>("individual");
+
+  const [status, setStatus] = useState<MediaStatusFilter>("Alle");
 
   const allMediaQuery = useLibraryMedia();
 
-  // Alle gespeicherten Staffeln, Filme und Specials laden.
-  // Der Query-Key ist absichtlich ["anime-media-parts"],
-  // damit die vorhandenen Status-Mutationen ihn invalidieren.
   const allPartsQuery = useQuery({
     queryKey: ["anime-media-parts"],
     queryFn: getAllMediaParts,
   });
 
-  const media = filteredMediaQuery.data;
   const allMedia = allMediaQuery.data;
   const allParts = allPartsQuery.data;
 
@@ -200,6 +186,10 @@ export default function LibraryScreen() {
     enabled: allMedia !== undefined,
     staleTime: 1000 * 60 * 10,
   });
+
+  // --------------------------------------------------
+  // Bestehende Franchise-Berechnungen
+  // --------------------------------------------------
 
   const allFranchiseCards = useMemo<LibraryFranchiseCardData[]>(() => {
     if (!allMedia || !allParts || !franchiseQuery.data) {
@@ -233,35 +223,68 @@ export default function LibraryScreen() {
     (item) => item.status === "completed",
   ).length;
 
-  const totalCount = allMedia?.length ?? 0;
+  // --------------------------------------------------
+  // Einzelansicht: Kategorien der übergeordneten Einträge
+  // --------------------------------------------------
 
-  const watchingCount =
-    allMedia?.filter((item) => item.status === "watching").length ?? 0;
+  const mediaCategories = useMemo(() => {
+    const categories = new Map<number, MediaRecord["category"]>();
 
-  const completedCount =
-    allMedia?.filter((item) => item.status === "completed").length ?? 0;
+    (allMedia ?? []).forEach((item) => {
+      categories.set(item.id, item.category);
+    });
+
+    return categories;
+  }, [allMedia]);
+
+  // Jeder gespeicherte Bestandteil wird einzeln angezeigt.
+  const individualParts = useMemo(() => {
+    if (!allParts) {
+      return [];
+    }
+
+    return allParts.filter((part) => {
+      const partCategory = mediaCategories.get(part.media_id) ?? "Anime";
+
+      const matchesCategory = category === "Alle" || partCategory === category;
+
+      const matchesStatus = status === "Alle" || part.status === status;
+
+      return matchesCategory && matchesStatus;
+    });
+  }, [allParts, mediaCategories, category, status]);
+
+  // Statistiken zählen einzelne Bestandteile statt Anime-Haupteinträge.
+  const individualTotal = allParts?.length ?? 0;
+
+  const individualWatching =
+    allParts?.filter((part) => part.status === "watching").length ?? 0;
+
+  const individualCompleted =
+    allParts?.filter((part) => part.status === "completed").length ?? 0;
 
   const hasFilters = category !== "Alle" || status !== "Alle";
 
+  // --------------------------------------------------
+  // Ladezustände
+  // --------------------------------------------------
+
   const isLoading =
-    viewMode === "franchise"
-      ? allMediaQuery.isLoading ||
-        allPartsQuery.isLoading ||
-        franchiseQuery.isLoading
-      : filteredMediaQuery.isLoading;
+    allMediaQuery.isLoading ||
+    allPartsQuery.isLoading ||
+    (viewMode === "franchise" && franchiseQuery.isLoading);
 
   const isError =
-    viewMode === "franchise"
-      ? allMediaQuery.isError || allPartsQuery.isError || franchiseQuery.isError
-      : filteredMediaQuery.isError;
+    allMediaQuery.isError ||
+    allPartsQuery.isError ||
+    (viewMode === "franchise" && franchiseQuery.isError);
 
   const handleRetry = () => {
+    void allMediaQuery.refetch();
+    void allPartsQuery.refetch();
+
     if (viewMode === "franchise") {
-      void allMediaQuery.refetch();
-      void allPartsQuery.refetch();
       void franchiseQuery.refetch();
-    } else {
-      void filteredMediaQuery.refetch();
     }
   };
 
@@ -273,12 +296,12 @@ export default function LibraryScreen() {
         <LibraryViewToggle selectedView={viewMode} onViewChange={setViewMode} />
 
         <LibraryStats
-          total={viewMode === "franchise" ? franchiseTotal : totalCount}
+          total={viewMode === "franchise" ? franchiseTotal : individualTotal}
           watching={
-            viewMode === "franchise" ? franchiseWatching : watchingCount
+            viewMode === "franchise" ? franchiseWatching : individualWatching
           }
           completed={
-            viewMode === "franchise" ? franchiseCompleted : completedCount
+            viewMode === "franchise" ? franchiseCompleted : individualCompleted
           }
           viewMode={viewMode}
         />
@@ -311,7 +334,7 @@ export default function LibraryScreen() {
 
             {!isLoading && !isError && viewMode === "individual" && (
               <Text className="text-sm text-text-muted">
-                {media?.length ?? 0} Einträge
+                {individualParts.length} Einträge
               </Text>
             )}
           </View>
@@ -364,10 +387,14 @@ export default function LibraryScreen() {
             ) : (
               <LibraryEmptyState hasFilters={hasFilters} />
             )
-          ) : media && media.length > 0 ? (
+          ) : individualParts.length > 0 ? (
             <View className="gap-3">
-              {media.map((item) => (
-                <LibraryMediaCard key={item.id} media={item} />
+              {individualParts.map((part) => (
+                <LibraryMediaCard
+                  key={part.id}
+                  media={part}
+                  category={mediaCategories.get(part.media_id) ?? "Anime"}
+                />
               ))}
             </View>
           ) : (

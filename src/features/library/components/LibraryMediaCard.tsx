@@ -2,15 +2,19 @@ import { router } from "expo-router";
 import { Image, Pressable, Text, View } from "react-native";
 
 import AppIcon from "@/components/ui/AppIcon";
-import type { MediaRecord } from "@/database/types";
+import type { MediaPartRecord } from "@/database/types";
 import { colors } from "@/theme";
-import { MEDIA_STATUS_LABELS } from "@/types/media";
+import { MEDIA_STATUS_LABELS, type MediaCategory } from "@/types/media";
 
 interface LibraryMediaCardProps {
-  media: MediaRecord;
+  media: MediaPartRecord;
+  category: MediaCategory;
 }
 
-export default function LibraryMediaCard({ media }: LibraryMediaCardProps) {
+export default function LibraryMediaCard({
+  media,
+  category,
+}: LibraryMediaCardProps) {
   const hasEpisodeCount =
     media.total_episodes !== null && media.total_episodes > 0;
 
@@ -44,7 +48,7 @@ export default function LibraryMediaCard({ media }: LibraryMediaCardProps) {
         </Text>
 
         <Text className="text-xs text-text-secondary">
-          {media.category}
+          {category}
           {media.part_type === "season"
             ? " · Staffel"
             : media.part_type === "movie"
@@ -52,7 +56,9 @@ export default function LibraryMediaCard({ media }: LibraryMediaCardProps) {
               : media.part_type === "special"
                 ? " · Special"
                 : ""}
+          {media.season_year ? ` · ${media.season_year}` : ""}
         </Text>
+
         <View className="self-start rounded-lg bg-surface-secondary px-2.5 py-1">
           <Text className="text-xs font-semibold text-primary-light">
             {MEDIA_STATUS_LABELS[media.status]}
