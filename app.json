@@ -1,16 +1,12 @@
 {
   "expo": {
     "name": "MediTrack",
-    "slug": "MediTrack",
+    "slug": "meditrack",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "meditrack",
     "userInterfaceStyle": "automatic",
-    "ios": {
-      "icon": "./assets/expo.icon"
-    },
-
     "android": {
       "package": "de.yannick.meditrack",
       "adaptiveIcon": {
@@ -20,11 +16,6 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false
-    },
-    "web": {
-      "output": "server",
-      "favicon": "./assets/images/favicon.png",
-      "bundler": "metro"
     },
     "plugins": [
       "expo-router",
@@ -43,17 +34,6 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
-    },
-    "extra": {
-      "router": {
-        "asyncRoutes": {
-          "web": true
-        }
-      },
-      "eas": {
-        "projectId": "b405ed85-bb17-4377-91db-3c850710d2af"
-      }
-    },
-    "owner": "yannick12365"
+    }
   }
 }
