@@ -1,25 +1,28 @@
 import {
-    Bookmark,
-    Check,
-    ChevronDown,
-    ChevronLeft,
-    ChevronRight,
-    Clock,
-    Compass,
-    Film,
-    Filter,
-    Home,
-    Info,
-    Minus,
-    Plus,
-    Search,
-    Settings,
-    SlidersHorizontal,
-    Star,
-    User,
-    WifiOff,
-    X,
-    type LucideIcon,
+  Bookmark,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Compass,
+  Database,
+  Download,
+  Film,
+  Filter,
+  Home,
+  Info,
+  Minus,
+  Plus,
+  Search,
+  Settings,
+  SlidersHorizontal,
+  Star,
+  Upload,
+  User,
+  WifiOff,
+  X,
+  type LucideIcon,
 } from "lucide-react-native";
 
 // Zentrale Registrierung aller Icons
@@ -44,10 +47,10 @@ export const ICONS = {
   sliders: SlidersHorizontal,
   wifiOff: WifiOff,
   info: Info,
+  download: Download,
+  upload: Upload,
+  database: Database,
 } as const;
 
-// Erlaubte Icon-Namen automatisch ableiten
 export type IconName = keyof typeof ICONS;
-
-// Einheitlicher Icon-Typ
 export type AppLucideIcon = LucideIcon;
