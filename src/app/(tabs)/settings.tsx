@@ -1,0 +1,234 @@
+import ScreenContainer from "@/components/layout/ScreenContainer";
+import SectionHeader from "@/components/layout/SectionHeader";
+import AppIcon from "@/components/ui/AppIcon";
+import type { IconName } from "@/constants/icons";
+import { exportDatabaseToCsv, importDatabaseFromCsv } from "@/database/csv";
+import { colors } from "@/theme";
+import { router } from "expo-router";
+import { useState } from "react";
+import { ActivityIndicator, Modal, Pressable, Text, View } from "react-native";
+
+type Feedback = {
+  title: string;
+  message: string;
+  success: boolean;
+};
+
+type SettingsItemProps = {
+  title: string;
+  description: string;
+  icon: IconName;
+  onPress: () => void;
+  disabled?: boolean;
+};
+
+function SettingsItem({
+  title,
+  description,
+  icon,
+  onPress,
+  disabled = false,
+}: SettingsItemProps) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      className={`flex-row items-center gap-4 rounded-2xl border border-border bg-surface p-4 ${
+        disabled ? "opacity-50" : "active:opacity-70"
+      }`}
+    >
+      <View className="h-12 w-12 items-center justify-center rounded-xl bg-primary/15">
+        <AppIcon name={icon} size={22} color={colors.primaryLight} />
+      </View>
+
+      <View className="flex-1 gap-1">
+        <Text className="text-base font-semibold text-text">{title}</Text>
+
+        <Text className="text-sm text-text-secondary">{description}</Text>
+      </View>
+
+      <AppIcon name="chevronRight" size={20} color={colors.textMuted} />
+    </Pressable>
+  );
+}
+
+export default function SettingsScreen() {
+  const [isWorking, setIsWorking] = useState(false);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
+
+  async function handleExport() {
+    if (isWorking) return;
+
+    try {
+      setIsWorking(true);
+
+      await exportDatabaseToCsv();
+
+      setFeedback({
+        title: "Export erfolgreich",
+        message:
+          "Dein Datenbankexport wurde erstellt. Falls du im Browser bist, sollte der Download gestartet sein.",
+        success: true,
+      });
+    } catch (error) {
+      setFeedback({
+        title: "Export fehlgeschlagen",
+        message:
+          error instanceof Error
+            ? error.message
+            : "Beim Export ist ein unbekannter Fehler aufgetreten.",
+        success: false,
+      });
+    } finally {
+      setIsWorking(false);
+    }
+  }
+
+  async function handleImport() {
+    if (isWorking) return;
+
+    try {
+      setIsWorking(true);
+
+      const result = await importDatabaseFromCsv();
+
+      if (result.media === 0 && result.mediaParts === 0) {
+        setFeedback({
+          title: "Keine neuen Einträge",
+          message:
+            "Es wurden keine neuen Medien oder Medienteile importiert. Möglicherweise sind alle Einträge bereits vorhanden.",
+          success: true,
+        });
+
+        return;
+      }
+
+      setFeedback({
+        title: "Import abgeschlossen",
+        message: [
+          `${result.media} Medien importiert.`,
+          `${result.mediaParts} Medienteile importiert.`,
+          "",
+          "Bereits vorhandene Einträge wurden übersprungen.",
+        ].join("\n"),
+        success: true,
+      });
+    } catch (error) {
+      setFeedback({
+        title: "Import fehlgeschlagen",
+        message:
+          error instanceof Error
+            ? error.message
+            : "Beim Import ist ein unbekannter Fehler aufgetreten.",
+        success: false,
+      });
+    } finally {
+      setIsWorking(false);
+    }
+  }
+
+  return (
+    <ScreenContainer>
+      <View className="gap-7">
+        <SectionHeader
+          eyebrow="VERWALTUNG"
+          title="Einstellungen"
+          subtitle="Verwalte deine Daten und die App."
+        />
+
+        {/* Datenverwaltung */}
+        <View className="gap-3">
+          <Text className="text-base font-bold text-text">Datenverwaltung</Text>
+
+          <SettingsItem
+            title="Daten exportieren"
+            description="Speichere deine Bibliothek als CSV-Datei."
+            icon="download"
+            onPress={handleExport}
+            disabled={isWorking}
+          />
+
+          <SettingsItem
+            title="Daten importieren"
+            description="Importiere deine Bibliothek aus einer CSV-Datei."
+            icon="upload"
+            onPress={handleImport}
+            disabled={isWorking}
+          />
+        </View>
+
+        <View className="h-px bg-border" />
+
+        {/* Entwicklung */}
+        <View className="gap-3">
+          <Text className="text-base font-bold text-text">Entwicklung</Text>
+
+          <SettingsItem
+            title="Datenbank"
+            description="Zeige Tabellen und verwalte lokale Datenbankeinträge."
+            icon="database"
+            onPress={() => router.push("/dev-database")}
+            disabled={isWorking}
+          />
+        </View>
+
+        {/* Ladeanzeige */}
+        {isWorking && (
+          <View className="flex-row items-center justify-center gap-3 rounded-xl border border-border bg-surface p-4">
+            <ActivityIndicator size="small" color={colors.primary} />
+
+            <Text className="text-sm text-text-secondary">
+              Daten werden verarbeitet ...
+            </Text>
+          </View>
+        )}
+      </View>
+
+      {/* Feedback Modal */}
+      <Modal
+        visible={feedback !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setFeedback(null)}
+      >
+        <View className="flex-1 items-center justify-center bg-black/70 px-6">
+          <View className="w-full max-w-md rounded-3xl border border-border bg-surface p-6">
+            {/* Status Icon */}
+            <View className="mb-5 items-center">
+              <View
+                className="h-16 w-16 items-center justify-center rounded-full"
+                style={{
+                  backgroundColor: feedback?.success
+                    ? `${colors.success}20`
+                    : `${colors.error}20`,
+                }}
+              >
+                <AppIcon
+                  name={feedback?.success ? "check" : "close"}
+                  size={30}
+                  color={feedback?.success ? colors.success : colors.error}
+                />
+              </View>
+            </View>
+
+            <Text className="text-center text-xl font-bold text-text">
+              {feedback?.title}
+            </Text>
+
+            <Text className="mt-3 text-center text-sm leading-6 text-text-secondary">
+              {feedback?.message}
+            </Text>
+
+            {/* Schließen */}
+            <Pressable
+              onPress={() => setFeedback(null)}
+              className="mt-6 items-center rounded-xl bg-primary px-5 py-3 active:opacity-80"
+            >
+              <Text className="font-semibold text-white">Schließen</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+    </ScreenContainer>
+  );
+}
