@@ -6,7 +6,6 @@ const INCLUDED_RELATIONS = [
   "PARENT",
   "CONTAINS",
   "SIDE_STORY",
-  "OTHER",
 ];
 
 const ANIME_FORMATS = ["TV", "TV_SHORT", "MOVIE", "SPECIAL", "OVA", "ONA"];
