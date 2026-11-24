@@ -23,7 +23,7 @@ export default function LibraryMediaCard({ media }: LibraryMediaCardProps) {
   return (
     <Pressable
       disabled={!canOpenDetail}
-      onPress={() => router.push(`/anime/${media.external_id}`)}
+      onPress={() => router.push(`/anime/${media.external_id}?mode=single`)}
       className="flex-row gap-4 rounded-2xl border border-border bg-surface p-3 active:opacity-75"
     >
       {media.cover_image ? (

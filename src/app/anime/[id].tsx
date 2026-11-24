@@ -13,7 +13,12 @@ import { useAnimeFranchise } from "@/features/anime/hooks/useAnimeFranchise";
 import { colors } from "@/theme";
 
 export default function AnimeDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, mode } = useLocalSearchParams<{
+    id: string;
+    mode?: string;
+  }>();
+
+  const isSingleMode = mode === "single";
 
   const animeId = Number(id);
 
@@ -67,6 +72,14 @@ export default function AnimeDetailScreen() {
 
   const { anime, franchise } = data;
 
+  const selectedEntry = [
+    franchise.main,
+    ...franchise.seasons,
+    ...franchise.movies,
+    ...franchise.specials,
+    ...franchise.other,
+  ].find((entry) => entry.id === animeId);
+
   const animeData = {
     id: anime.id,
     title:
@@ -96,40 +109,51 @@ export default function AnimeDetailScreen() {
         <AnimeGenres genres={anime.genres} />
 
         {/* Einzelne Staffeln, Filme und Specials */}
-        <View className="gap-6">
-          <View className="gap-1">
-            <Text className="text-xl font-bold text-text">Alle Inhalte</Text>
+        {isSingleMode ? (
+          selectedEntry && (
+            <AnimeContentSection
+              title="Dein Eintrag"
+              entries={[selectedEntry]}
+              anime={animeData}
+              alwaysExpanded
+            />
+          )
+        ) : (
+          <View className="gap-6">
+            <View className="gap-1">
+              <Text className="text-xl font-bold text-text">Alle Inhalte</Text>
 
-            <Text className="text-sm text-text-secondary">
-              Füge einzelne Staffeln, Filme und Specials zu deiner persönlichen
-              Liste hinzu und verwalte deinen Fortschritt.
-            </Text>
+              <Text className="text-sm text-text-secondary">
+                Füge einzelne Staffeln, Filme und Specials zu deiner
+                persönlichen Liste hinzu und verwalte deinen Fortschritt.
+              </Text>
+            </View>
+
+            <AnimeContentSection
+              title="Staffeln"
+              entries={[franchise.main, ...franchise.seasons]}
+              anime={animeData}
+            />
+
+            <AnimeContentSection
+              title="Filme"
+              entries={franchise.movies}
+              anime={animeData}
+            />
+
+            <AnimeContentSection
+              title="Specials"
+              entries={franchise.specials}
+              anime={animeData}
+            />
+
+            <AnimeContentSection
+              title="Weitere Inhalte"
+              entries={franchise.other}
+              anime={animeData}
+            />
           </View>
-
-          <AnimeContentSection
-            title="Staffeln"
-            entries={[franchise.main, ...franchise.seasons]}
-            anime={animeData}
-          />
-
-          <AnimeContentSection
-            title="Filme"
-            entries={franchise.movies}
-            anime={animeData}
-          />
-
-          <AnimeContentSection
-            title="Specials"
-            entries={franchise.specials}
-            anime={animeData}
-          />
-
-          <AnimeContentSection
-            title="Weitere Inhalte"
-            entries={franchise.other}
-            anime={animeData}
-          />
-        </View>
+        )}
       </View>
     </ScreenContainer>
   );

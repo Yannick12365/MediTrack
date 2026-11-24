@@ -31,12 +31,14 @@ interface AnimeContentSectionProps {
     title: string;
     coverImage: string;
   };
+  alwaysExpanded?: boolean;
 }
 
 interface AnimeContentItemProps {
   entry: GroupedAnimeContent;
   anime: AnimeContentSectionProps["anime"];
   savedPart?: MediaPartRecord;
+  alwaysExpanded?: boolean;
 }
 
 const STATUS_LABELS: Record<MediaStatus, string> = {
@@ -45,8 +47,14 @@ const STATUS_LABELS: Record<MediaStatus, string> = {
   completed: "Abgeschlossen",
 };
 
-function AnimeContentItem({ entry, anime, savedPart }: AnimeContentItemProps) {
-  const [isExpanded, setIsExpanded] = useState(false);
+function AnimeContentItem({
+  entry,
+  anime,
+  savedPart,
+  alwaysExpanded = false,
+}: AnimeContentItemProps) {
+  const [isExpanded, setIsExpanded] = useState(alwaysExpanded);
+  const expanded = alwaysExpanded || isExpanded;
   const [isModalVisible, setIsModalVisible] = useState(false);
 
   const { showToast } = useToast();
@@ -132,6 +140,7 @@ function AnimeContentItem({ entry, anime, savedPart }: AnimeContentItemProps) {
     <View className="gap-2">
       <View className="overflow-hidden rounded-xl border border-border bg-surface">
         <Pressable
+          disabled={alwaysExpanded}
           onPress={() => setIsExpanded((current) => !current)}
           className="flex-row items-center justify-between p-4"
         >
@@ -167,7 +176,7 @@ function AnimeContentItem({ entry, anime, savedPart }: AnimeContentItemProps) {
           </View>
         </Pressable>
 
-        {isExpanded && (
+        {expanded && (
           <View className="gap-4 border-t border-border p-4">
             <AnimeInfo anime={entry} />
 
@@ -213,6 +222,7 @@ export default function AnimeContentSection({
   title,
   entries,
   anime,
+  alwaysExpanded = false,
 }: AnimeContentSectionProps) {
   const { data: savedAnime } = useSavedAnime(anime.id);
 
@@ -242,6 +252,7 @@ export default function AnimeContentSection({
               entry={entry}
               anime={anime}
               savedPart={savedPart}
+              alwaysExpanded={alwaysExpanded}
             />
           );
         })}
