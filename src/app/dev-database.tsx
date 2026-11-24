@@ -203,7 +203,7 @@ export default function DatabaseScreen() {
 
           <View className="gap-2 rounded-2xl border border-error/50 bg-error/5 p-4">
             <View className="flex-row items-center gap-2">
-              <AppIcon name="alertTriangle" size={18} color={colors.error} />
+              <AppIcon name="info" size={18} color={colors.error} />
               <Text className="font-semibold text-error">
                 Gefahrenbereich
               </Text>
@@ -218,7 +218,7 @@ export default function DatabaseScreen() {
               style={{ backgroundColor: colors.error }}
               className="mt-1 flex-row items-center justify-center gap-2 rounded-xl p-3"
             >
-              <AppIcon name="trash" size={18} color="#FFFFFF" />
+              <AppIcon name="close" size={18} color="#FFFFFF" />
               <Text className="font-semibold text-white">
                 Gesamten Datenbankinhalt löschen
               </Text>
@@ -385,7 +385,7 @@ export default function DatabaseScreen() {
         <View className="flex-1 items-center justify-center bg-black/70 px-6">
           <View className="w-full max-w-md rounded-2xl border border-border bg-surface p-6">
             <View className="mb-4 h-12 w-12 items-center justify-center rounded-full bg-error/15">
-              <AppIcon name="alertTriangle" size={24} color={colors.error} />
+              <AppIcon name="info" size={24} color={colors.error} />
             </View>
             <Text className="text-xl font-bold text-text">
               Gesamte Datenbank löschen?
