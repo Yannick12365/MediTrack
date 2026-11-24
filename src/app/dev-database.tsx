@@ -4,6 +4,7 @@ import AppIcon from "@/components/ui/AppIcon";
 import { getDatabase } from "@/database/database";
 import { colors } from "@/theme";
 import { router } from "expo-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -27,6 +28,7 @@ const TABLES: { name: TableName; label: string }[] = [
 ];
 
 export default function DatabaseScreen() {
+  const queryClient = useQueryClient();
   const [selectedTable, setSelectedTable] = useState<TableName>("media");
   const [rows, setRows] = useState<DatabaseRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -121,6 +123,10 @@ export default function DatabaseScreen() {
           WHERE name IN ('media', 'media_parts', 'franchises');
         `);
       });
+
+      // Alle gecachten Listen- und Detaildaten verwerfen, damit nach dem
+      // Zurücknavigieren ausschließlich der aktuelle SQLite-Inhalt erscheint.
+      queryClient.clear();
 
       setResetConfirmVisible(false);
       setExpandedId(null);
