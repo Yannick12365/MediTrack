@@ -21,7 +21,9 @@ import { getAnimeDetail } from "@/features/anime/api/anilist";
 import { getAnimeFranchise } from "@/features/anime/services/animeFranchise";
 import { useLibraryMedia } from "@/features/library/hooks/useLibraryMedia";
 
+import { getAllMediaParts } from "@/database/mediaPartRepository";
 import type { MediaRecord, MediaStatus } from "@/database/types";
+
 import { colors } from "@/theme";
 import type { MediaCategoryFilter, MediaStatusFilter } from "@/types/media";
 
@@ -45,10 +47,6 @@ interface LibraryFranchiseCardData extends LibraryFranchiseData {
 
 /**
  * Lädt alle Titel eines Franchises über AniList.
- *
- * Wichtig:
- * Es werden auch Titel berücksichtigt, die nicht in der
- * eigenen Mediathek gespeichert sind.
  */
 async function loadLibraryFranchises(
   mediaItems: MediaRecord[],
@@ -57,7 +55,6 @@ async function loadLibraryFranchises(
   const processedAnimeIds = new Set<number>();
 
   for (const item of mediaItems) {
-    // Andere Quellen und Kategorien bleiben einzelne Einträge.
     if (item.source !== "anilist" || item.category !== "Anime") {
       franchises.push({
         id: `${item.source}-${item.external_id}`,
@@ -76,7 +73,6 @@ async function loadLibraryFranchises(
       continue;
     }
 
-    // Dieser Anime gehört bereits zu einem geladenen Franchise.
     if (processedAnimeIds.has(item.external_id)) {
       continue;
     }
@@ -89,15 +85,12 @@ async function loadLibraryFranchises(
       );
     }
 
-    // Alle zusammengehörigen Anime-Titel laden.
     const franchiseEntries = await getAnimeFranchise(anime);
 
     const externalIds = [
       ...new Set(franchiseEntries.map((entry) => entry.media.id)),
     ];
 
-    // Alle Titel als verarbeitet markieren, damit kein Franchise
-    // mehrfach angezeigt wird.
     externalIds.forEach((id) => processedAnimeIds.add(id));
 
     franchises.push({
@@ -113,7 +106,6 @@ async function loadLibraryFranchises(
       primaryExternalId: item.external_id,
       category: item.category,
 
-      // Gesamtzahl aller Titel laut AniList.
       totalTitleCount: franchiseEntries.length,
 
       seasonCount: franchiseEntries.filter((entry) =>
@@ -134,7 +126,8 @@ async function loadLibraryFranchises(
 }
 
 /**
- * Berechnet den Franchise-Status anhand aller Titel.
+ * Berechnet den Status anhand der tatsächlich gespeicherten
+ * Franchise-Bestandteile aus media_parts.
  *
  * 1. Alle Titel abgeschlossen -> completed
  * 2. Mindestens ein Titel wird geschaut -> watching
@@ -142,19 +135,20 @@ async function loadLibraryFranchises(
  */
 function getFranchiseStatus(
   franchise: LibraryFranchiseData,
-  allMedia: MediaRecord[],
+  allParts: Awaited<ReturnType<typeof getAllMediaParts>>,
 ): MediaStatus {
-  const savedTitles = allMedia.filter(
-    (item) =>
-      item.source === franchise.source &&
-      franchise.externalIds.includes(item.external_id),
+  const franchiseParts = allParts.filter(
+    (part) =>
+      part.source === franchise.source &&
+      franchise.externalIds.includes(part.external_id),
   );
 
-  const completedCount = savedTitles.filter(
-    (item) => item.status === "completed",
+  const completedCount = franchiseParts.filter(
+    (part) => part.status === "completed",
   ).length;
 
-  // Nur wenn wirklich jeder Franchise-Titel abgeschlossen ist.
+  // Nur wenn die Anzahl abgeschlossener Titel exakt
+  // der Gesamtzahl aller Franchise-Titel entspricht.
   if (
     franchise.totalTitleCount > 0 &&
     completedCount === franchise.totalTitleCount
@@ -162,11 +156,12 @@ function getFranchiseStatus(
     return "completed";
   }
 
-  // Schaue ich hat Vorrang vor Geplant und Abgeschlossen.
-  if (savedTitles.some((item) => item.status === "watching")) {
+  // Schaue ich hat Vorrang vor Geplant.
+  if (franchiseParts.some((part) => part.status === "watching")) {
     return "watching";
   }
 
+  // Auch fehlende oder geplante Titel verhindern abgeschlossen.
   return "planned";
 }
 
@@ -182,11 +177,18 @@ export default function LibraryScreen() {
 
   const allMediaQuery = useLibraryMedia();
 
+  // Alle gespeicherten Staffeln, Filme und Specials laden.
+  // Der Query-Key ist absichtlich ["anime-media-parts"],
+  // damit die vorhandenen Status-Mutationen ihn invalidieren.
+  const allPartsQuery = useQuery({
+    queryKey: ["anime-media-parts"],
+    queryFn: getAllMediaParts,
+  });
+
   const media = filteredMediaQuery.data;
   const allMedia = allMediaQuery.data;
+  const allParts = allPartsQuery.data;
 
-  // Die ID-Liste ändert sich nur, wenn Titel hinzugefügt oder entfernt
-  // werden. Statusänderungen lösen keine erneuten AniList-Abfragen aus.
   const mediaSignature = (allMedia ?? [])
     .map((item) => `${item.source}:${item.external_id}`)
     .sort()
@@ -200,14 +202,14 @@ export default function LibraryScreen() {
   });
 
   const franchiseCards = useMemo<LibraryFranchiseCardData[]>(() => {
-    if (!allMedia || !franchiseQuery.data) {
+    if (!allMedia || !allParts || !franchiseQuery.data) {
       return [];
     }
 
     return franchiseQuery.data
       .map((franchise) => ({
         ...franchise,
-        status: getFranchiseStatus(franchise, allMedia),
+        status: getFranchiseStatus(franchise, allParts),
       }))
       .filter((franchise) => {
         const matchesCategory =
@@ -217,7 +219,7 @@ export default function LibraryScreen() {
 
         return matchesCategory && matchesStatus;
       });
-  }, [allMedia, franchiseQuery.data, category, status]);
+  }, [allMedia, allParts, franchiseQuery.data, category, status]);
 
   const totalCount = allMedia?.length ?? 0;
 
@@ -231,17 +233,20 @@ export default function LibraryScreen() {
 
   const isLoading =
     viewMode === "franchise"
-      ? allMediaQuery.isLoading || franchiseQuery.isLoading
+      ? allMediaQuery.isLoading ||
+        allPartsQuery.isLoading ||
+        franchiseQuery.isLoading
       : filteredMediaQuery.isLoading;
 
   const isError =
     viewMode === "franchise"
-      ? allMediaQuery.isError || franchiseQuery.isError
+      ? allMediaQuery.isError || allPartsQuery.isError || franchiseQuery.isError
       : filteredMediaQuery.isError;
 
   const handleRetry = () => {
     if (viewMode === "franchise") {
       void allMediaQuery.refetch();
+      void allPartsQuery.refetch();
       void franchiseQuery.refetch();
     } else {
       void filteredMediaQuery.refetch();
