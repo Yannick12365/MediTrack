@@ -10,6 +10,7 @@ import AnimeCard from "@/features/anime/components/AnimeCard";
 import Pagination from "@/features/anime/components/Pagination";
 import { useAnimeSearch } from "@/features/anime/hooks/useAnimeSearch";
 
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { colors } from "@/theme";
 import type { MediaCategory } from "@/types/media";
@@ -24,9 +25,10 @@ export default function SearchScreen() {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [page, setPage] = useState(1);
+  const debouncedQuery = useDebouncedValue(searchQuery, 500);
 
   const { data, isLoading, isError, error } = useAnimeSearch(
-    selectedCategory === "Anime" ? searchQuery : "",
+    selectedCategory === "Anime" ? debouncedQuery : "",
     page,
   );
 
@@ -68,7 +70,6 @@ export default function SearchScreen() {
 
           <View className="mb-8">
             <SectionHeader title="Kategorie" />
-
             <CategorySelector
               selectedCategory={selectedCategory}
               onCategoryChange={handleCategoryChange}
@@ -79,9 +80,7 @@ export default function SearchScreen() {
 
           {selectedCategory !== "Anime" && (
             <EmptyState
-              icon={
-                <AppIcon name="compass" size={32} color={colors.primaryLight} />
-              }
+              icon={<AppIcon name="compass" size={32} color={colors.primaryLight} />}
               title={`${selectedCategory} kommt später`}
               description="Aktuell bauen wir zuerst die Anime-Suche. Serien und Filme folgen anschließend."
             />
@@ -89,9 +88,7 @@ export default function SearchScreen() {
 
           {selectedCategory === "Anime" && !hasSearchQuery && (
             <EmptyState
-              icon={
-                <AppIcon name="compass" size={32} color={colors.primaryLight} />
-              }
+              icon={<AppIcon name="compass" size={32} color={colors.primaryLight} />}
               title="Finde etwas Neues"
               description="Gib einen Titel ein, um Anime zu entdecken."
             />
@@ -99,13 +96,22 @@ export default function SearchScreen() {
 
           {selectedCategory === "Anime" && hasSearchQuery && !canSearch && (
             <EmptyState
-              icon={
-                <AppIcon name="compass" size={32} color={colors.primaryLight} />
-              }
+              icon={<AppIcon name="compass" size={32} color={colors.primaryLight} />}
               title="Weiter suchen"
               description="Gib mindestens zwei Zeichen ein."
             />
           )}
+
+          {selectedCategory === "Anime" &&
+            canSearch &&
+            debouncedQuery.trim().length < 2 && (
+              <View className="items-center py-12">
+                <ActivityIndicator size="large" color={colors.primary} />
+                <Text className="mt-3 text-text-secondary">
+                  Suche wird vorbereitet ...
+                </Text>
+              </View>
+            )}
 
           {selectedCategory === "Anime" && canSearch && isLoading && (
             <View className="items-center py-12">
@@ -129,6 +135,7 @@ export default function SearchScreen() {
 
           {selectedCategory === "Anime" &&
             canSearch &&
+            debouncedQuery.trim().length >= 2 &&
             !isLoading &&
             !isError &&
             data && (
@@ -159,13 +166,7 @@ export default function SearchScreen() {
                   </>
                 ) : (
                   <EmptyState
-                    icon={
-                      <AppIcon
-                        name="compass"
-                        size={32}
-                        color={colors.primaryLight}
-                      />
-                    }
+                    icon={<AppIcon name="compass" size={32} color={colors.primaryLight} />}
                     title="Keine Ergebnisse"
                     description="Wir konnten leider keinen passenden Anime finden."
                   />
