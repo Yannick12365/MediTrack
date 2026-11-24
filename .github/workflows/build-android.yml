@@ -15,6 +15,19 @@ jobs:
       - name: Repository auschecken
         uses: actions/checkout@v4
 
+      - name: Speicherplatz freigeben
+        run: |
+          echo "Speicherplatz vor Bereinigung:"
+          df -h
+
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android/sdk/ndk
+          sudo rm -rf /opt/ghc
+          sudo rm -rf /usr/local/share/powershell
+
+          echo "Speicherplatz nach Bereinigung:"
+          df -h
+
       - name: Node.js einrichten
         uses: actions/setup-node@v4
         with:
