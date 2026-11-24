@@ -4,6 +4,7 @@ import {
   addMediaPart,
   deleteMediaPart,
   getMediaPartsByMediaId,
+  getMediaPartByExternalId,
   updateMediaPart,
   updateMediaPartProgress,
   updateMediaPartStatus,
@@ -32,6 +33,19 @@ export function useSavedAnime(animeId: number) {
     queryKey: ["saved-anime", animeId],
     queryFn: () => getMediaByExternalId("anilist", animeId),
     enabled: Number.isInteger(animeId) && animeId > 0,
+  });
+}
+
+/**
+ * Sucht einen gespeicherten Bestandteil direkt über seine AniList-ID.
+ * Die Suche ist unabhängig davon, welchem lokalen Haupteintrag die Staffel
+ * zugeordnet wurde.
+ */
+export function useSavedAnimeMediaPart(externalId: number) {
+  return useQuery({
+    queryKey: [...ANIME_PARTS_QUERY_KEY, "external", "anilist", externalId],
+    queryFn: () => getMediaPartByExternalId("anilist", externalId),
+    enabled: Number.isInteger(externalId) && externalId > 0,
   });
 }
 
