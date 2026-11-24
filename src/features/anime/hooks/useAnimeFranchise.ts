@@ -15,8 +15,13 @@ export function useAnimeFranchise(id: number) {
         throw new Error("Die Anime-Franchise konnte nicht lokal gespeichert werden.");
       }
 
+      const rootAnime =
+        stored.entries.find((entry) => entry.media.id === stored.rootAnimeId)
+          ?.media ?? stored.anime;
+
       return {
         anime: stored.anime,
+        rootAnime,
         franchise: groupAnimeFranchise(stored.entries),
       };
     },
