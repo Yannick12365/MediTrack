@@ -159,6 +159,16 @@ const SEARCH_ANIME_QUERY = `
         seasonYear
         format
         status
+        relations {
+          edges {
+            relationType
+            node {
+              id
+              type
+              format
+            }
+          }
+        }
       }
     }
   }
