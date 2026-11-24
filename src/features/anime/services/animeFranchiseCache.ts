@@ -6,20 +6,42 @@ import {
 } from "@/database/animeFranchiseRepository";
 
 /**
- * Stellt sicher, dass die Franchise-Daten eines Anime lokal vorhanden sind.
- * AniList wird nur beim ersten Hinzufügen eines Mitglieds benötigt.
+ * Parallele Aufrufe für dieselbe AniList-ID teilen sich denselben Promise.
+ * Dadurch starten Detailseite und Speichervorgang keinen doppelten Crawl.
  */
-export async function ensureAnimeFranchiseCached(animeId: number): Promise<void> {
-  const cached = await getStoredAnimeFranchise(animeId);
-  if (cached) {
-    return;
+const inFlightFranchiseLoads = new Map<number, Promise<void>>();
+
+export function ensureAnimeFranchiseCached(animeId: number): Promise<void> {
+  const existingRequest = inFlightFranchiseLoads.get(animeId);
+  if (existingRequest) {
+    return existingRequest;
   }
 
-  const anime = await getAnimeDetail(animeId);
-  if (!anime) {
-    throw new Error("Anime wurde bei AniList nicht gefunden.");
-  }
+  const request = (async () => {
+    const cached = await getStoredAnimeFranchise(animeId);
+    if (cached) {
+      return;
+    }
 
-  const entries = await getAnimeFranchise(anime);
-  await saveAnimeFranchise(anime, entries);
+    const anime = await getAnimeDetail(animeId);
+    if (!anime) {
+      throw new Error("Anime wurde bei AniList nicht gefunden.");
+    }
+
+    const entries = await getAnimeFranchise(anime);
+    await saveAnimeFranchise(anime, entries);
+  })();
+
+  inFlightFranchiseLoads.set(animeId, request);
+
+  void request.finally(() => {
+    if (inFlightFranchiseLoads.get(animeId) === request) {
+      inFlightFranchiseLoads.delete(animeId);
+    }
+  }).catch(() => {
+    // Der ursprüngliche Promise bleibt für den Aufrufer weiterhin ablehnend.
+    // Dieser Handler verhindert lediglich eine unbehandelte finally-Ablehnung.
+  });
+
+  return request;
 }
