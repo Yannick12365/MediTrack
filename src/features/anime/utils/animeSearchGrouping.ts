@@ -6,6 +6,9 @@ const INCLUDED_RELATIONS = [
   "PARENT",
   "CONTAINS",
   "SIDE_STORY",
+  // In der Suche darf OTHER zwei klar verknüpfte Treffer zusammenführen.
+  // Anders als beim Franchise-Crawl wird diese Beziehung hier nicht rekursiv verfolgt.
+  "OTHER",
 ];
 
 const ANIME_FORMATS = ["TV", "TV_SHORT", "MOVIE", "SPECIAL", "OVA", "ONA"];
