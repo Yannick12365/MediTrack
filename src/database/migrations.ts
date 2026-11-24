@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 
-const DATABASE_VERSION = 4;
+const DATABASE_VERSION = 5;
 
 export async function initializeDatabase(
   database: SQLiteDatabase,
@@ -122,6 +122,15 @@ export async function initializeDatabase(
 
         CREATE INDEX IF NOT EXISTS idx_franchise_entries_anime
           ON franchise_entries(anilist_id);
+      `);
+    }
+
+    if (currentVersion < 5) {
+      // The previous crawler stopped at 30 entries. Invalidate only derived
+      // franchise cache data; personal media and media_parts stay untouched.
+      await database.execAsync(`
+        DELETE FROM franchises;
+        DELETE FROM anime;
       `);
     }
 
