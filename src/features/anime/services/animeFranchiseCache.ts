@@ -1,4 +1,5 @@
 import { getAnimeDetail } from "../api/anilist";
+import type { AniListRelation } from "../types/anilist";
 import { getAnimeFranchise } from "./animeFranchise";
 import {
   getStoredAnimeFranchise,
@@ -11,6 +12,26 @@ import {
  */
 const inFlightFranchiseLoads = new Map<number, Promise<void>>();
 
+const INCLUDED_FRANCHISE_RELATIONS: AniListRelation["relationType"][] = [
+  "PREQUEL",
+  "SEQUEL",
+  "PARENT",
+  "CONTAINS",
+  "SIDE_STORY",
+];
+
+function hasOutdatedFranchiseRelations(
+  entries: Awaited<ReturnType<typeof getStoredAnimeFranchise>> extends infer T
+    ? T extends { entries: infer E } ? E : never
+    : never,
+): boolean {
+  return entries.some(
+    (entry) =>
+      entry.relationType !== "MAIN" &&
+      !INCLUDED_FRANCHISE_RELATIONS.includes(entry.relationType),
+  );
+}
+
 export function ensureAnimeFranchiseCached(animeId: number): Promise<void> {
   const existingRequest = inFlightFranchiseLoads.get(animeId);
   if (existingRequest) {
@@ -19,11 +40,13 @@ export function ensureAnimeFranchiseCached(animeId: number): Promise<void> {
 
   const request = (async () => {
     const cached = await getStoredAnimeFranchise(animeId);
-    if (cached) {
+    if (cached && !hasOutdatedFranchiseRelations(cached.entries)) {
       return;
     }
 
-    const anime = await getAnimeDetail(animeId);
+    // Bei veralteten Cache-Daten vom ursprünglichen Franchise-Haupteintrag
+    // aus neu aufbauen. So bleiben bestehende persönliche Einträge erhalten.
+    const anime = await getAnimeDetail(cached?.rootAnimeId ?? animeId);
     if (!anime) {
       throw new Error("Anime wurde bei AniList nicht gefunden.");
     }
