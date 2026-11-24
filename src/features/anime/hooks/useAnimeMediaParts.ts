@@ -110,10 +110,7 @@ export function useUpdateAnimeMediaPart() {
       progress: number;
     }) => updateMediaPart(id, status, progress),
 
-    onSuccess: () =>
-      queryClient.invalidateQueries({
-        queryKey: ANIME_PARTS_QUERY_KEY,
-      }),
+    onSuccess: () => invalidateAnimeLibrary(queryClient),
   });
 }
 
