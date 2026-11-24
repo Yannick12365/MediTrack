@@ -20,8 +20,8 @@ import LibraryViewToggle, {
 import Pagination from "@/features/anime/components/Pagination";
 import { useLibraryMedia } from "@/features/library/hooks/useLibraryMedia";
 
-import { getAllMediaParts } from "@/database/mediaPartRepository";
 import { getLibraryFranchises } from "@/database/animeFranchiseRepository";
+import { getAllMediaParts } from "@/database/mediaPartRepository";
 import type { MediaRecord } from "@/database/types";
 
 import { colors } from "@/theme";
@@ -120,9 +120,7 @@ export default function LibraryScreen() {
     allPartsQuery.isLoading ||
     franchiseQuery.isLoading;
   const isError =
-    allMediaQuery.isError ||
-    allPartsQuery.isError ||
-    franchiseQuery.isError;
+    allMediaQuery.isError || allPartsQuery.isError || franchiseQuery.isError;
 
   const handleRetry = () => {
     void allMediaQuery.refetch();
@@ -212,13 +210,20 @@ export default function LibraryScreen() {
                     movieCount={item.movieCount}
                     specialCount={item.specialCount}
                     onPress={() => {
-                      router.push("/anime/" + item.primaryExternalId);
+                      router.push({
+                        pathname: "/anime/[id]",
+                        params: {
+                          id: String(item.primaryExternalId),
+                        },
+                      });
                     }}
                   />
                 ))}
                 <Pagination
                   currentPage={franchisePage}
-                  hasNextPage={franchisePage * ITEMS_PER_PAGE < franchiseCards.length}
+                  hasNextPage={
+                    franchisePage * ITEMS_PER_PAGE < franchiseCards.length
+                  }
                   onPageChange={setFranchisePage}
                 />
               </View>
@@ -236,7 +241,9 @@ export default function LibraryScreen() {
               ))}
               <Pagination
                 currentPage={individualPage}
-                hasNextPage={individualPage * ITEMS_PER_PAGE < individualParts.length}
+                hasNextPage={
+                  individualPage * ITEMS_PER_PAGE < individualParts.length
+                }
                 onPageChange={setIndividualPage}
               />
             </View>

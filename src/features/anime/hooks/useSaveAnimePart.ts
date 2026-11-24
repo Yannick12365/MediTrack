@@ -20,10 +20,8 @@ export function useSaveAnimePart() {
 
   return useMutation({
     mutationFn: async ({ anime, part }: SaveAnimePartInput) => {
-      // Die Franchise-Daten werden nur beim ersten Speichern eines Mitglieds
-      // über AniList geladen und danach ausschließlich lokal verwendet.
-      await ensureAnimeFranchiseCached(anime.id);
-
+      // Zuerst den persönlichen Anime-Eintrag speichern.
+      // Das Speichern darf nicht von AniList abhängig sein.
       const savedAnime = await addMedia({
         externalId: anime.id,
         source: "anilist",
@@ -33,6 +31,15 @@ export function useSaveAnimePart() {
       });
 
       const savedPart = await addMediaPart(savedAnime.id, part);
+
+      // Franchise-Daten unabhängig im Hintergrund laden.
+      // Ein AniList-Fehler darf den Speichervorgang nicht beeinflussen.
+      void ensureAnimeFranchiseCached(anime.id).catch((error) => {
+        console.warn(
+          "Franchise konnte nicht zwischengespeichert werden:",
+          error,
+        );
+      });
 
       return {
         anime: savedAnime,
