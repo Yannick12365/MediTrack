@@ -12,7 +12,7 @@ import AnimeInfo from "@/features/anime/components/detail/AnimeInfo";
 import {
   useAnimeMediaParts,
   useDeleteAnimeMediaPart,
-  useSavedAnime,
+  useSavedAnimeMediaPart,
   useUpdateAnimeMediaPart,
 } from "@/features/anime/hooks/useAnimeMediaParts";
 import { useSaveAnimePart } from "@/features/anime/hooks/useSaveAnimePart";
@@ -224,9 +224,6 @@ export default function AnimeContentSection({
   anime,
   alwaysExpanded = false,
 }: AnimeContentSectionProps) {
-  const { data: savedAnime } = useSavedAnime(anime.id);
-
-  const { data: savedParts } = useAnimeMediaParts(savedAnime?.id ?? null);
 
   if (entries.length === 0) {
     return null;
@@ -242,21 +239,38 @@ export default function AnimeContentSection({
 
       <View className="gap-2">
         {entries.map((entry) => {
-          const savedPart = savedParts?.find(
-            (part) => part.external_id === entry.id,
-          );
-
           return (
-            <AnimeContentItem
+            <AnimeContentItemWithSavedPart
               key={entry.id}
               entry={entry}
               anime={anime}
-              savedPart={savedPart}
               alwaysExpanded={alwaysExpanded}
             />
           );
         })}
       </View>
     </View>
+  );
+}
+
+function AnimeContentItemWithSavedPart({
+  entry,
+  anime,
+  alwaysExpanded,
+}: {
+  entry: GroupedAnimeContent;
+  anime: AnimeContentSectionProps["anime"];
+  alwaysExpanded: boolean;
+}) {
+  const { data: savedPart } = useSavedAnimeMediaPart(entry.id);
+
+  return (
+            <AnimeContentItem
+      <AnimeContentItem
+        entry={entry}
+        anime={anime}
+        savedPart={savedPart ?? undefined}
+        alwaysExpanded={alwaysExpanded}
+      />
   );
 }
