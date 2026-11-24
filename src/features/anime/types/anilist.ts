@@ -1,5 +1,6 @@
 export interface AniListMedia {
   id: number;
+  type?: "ANIME" | "MANGA";
   title: {
     romaji: string;
     english: string | null;
@@ -36,19 +37,16 @@ export interface AniListAnimeDetail extends AniListMedia {
   bannerImage: string | null;
   description: string | null;
   genres: string[];
-
   startDate: {
     year: number | null;
     month: number | null;
     day: number | null;
   };
-
   endDate: {
     year: number | null;
     month: number | null;
     day: number | null;
   };
-
   studios: {
     nodes: {
       id: number;
@@ -107,4 +105,15 @@ export interface AniListRelationsResponse {
       edges: AniListRelation[];
     };
   } | null;
+}
+
+export interface AniListRelationsBatchResponse {
+  Page: {
+    media: {
+      id: number;
+      relations: {
+        edges: AniListRelation[];
+      };
+    }[];
+  };
 }
