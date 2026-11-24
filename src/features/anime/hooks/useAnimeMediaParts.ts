@@ -14,6 +14,16 @@ import type { MediaStatus, NewMediaPart } from "@/database/types";
 
 const ANIME_PARTS_QUERY_KEY = ["anime-media-parts"];
 
+async function invalidateAnimeLibrary(queryClient: ReturnType<typeof useQueryClient>) {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: ANIME_PARTS_QUERY_KEY }),
+    queryClient.invalidateQueries({ queryKey: ["library-media"] }),
+    queryClient.invalidateQueries({ queryKey: ["library-franchises"] }),
+    queryClient.invalidateQueries({ queryKey: ["saved-anime"] }),
+    queryClient.invalidateQueries({ queryKey: ["anime-franchise"] }),
+  ]);
+}
+
 /**
  * Ermittelt den gespeicherten Haupteintrag eines Anime.
  */
@@ -50,10 +60,7 @@ export function useAddAnimeMediaPart() {
       await queryClient.invalidateQueries({
         queryKey: [...ANIME_PARTS_QUERY_KEY, savedPart.media_id],
       });
-
-      await queryClient.invalidateQueries({
-        queryKey: ["library-media"],
-      });
+      await invalidateAnimeLibrary(queryClient);
     },
   });
 }
@@ -68,10 +75,7 @@ export function useUpdateAnimeMediaPartStatus() {
     mutationFn: ({ id, status }: { id: number; status: MediaStatus }) =>
       updateMediaPartStatus(id, status),
 
-    onSuccess: () =>
-      queryClient.invalidateQueries({
-        queryKey: ANIME_PARTS_QUERY_KEY,
-      }),
+    onSuccess: () => invalidateAnimeLibrary(queryClient),
   });
 }
 
@@ -125,21 +129,6 @@ export function useDeleteAnimeMediaPart() {
   return useMutation({
     mutationFn: (id: number) => deleteMediaPart(id),
 
-    onSuccess: async () => {
-      // Gespeicherte Anime-Bestandteile aktualisieren
-      await queryClient.invalidateQueries({
-        queryKey: ANIME_PARTS_QUERY_KEY,
-      });
-
-      // Meine Liste aktualisieren
-      await queryClient.invalidateQueries({
-        queryKey: ["library-media"],
-      });
-
-      // Gespeicherte Anime-Haupteinträge aktualisieren
-      await queryClient.invalidateQueries({
-        queryKey: ["saved-anime"],
-      });
-    },
+    onSuccess: () => invalidateAnimeLibrary(queryClient),
   });
 }
