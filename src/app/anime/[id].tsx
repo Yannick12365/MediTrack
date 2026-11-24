@@ -70,7 +70,7 @@ export default function AnimeDetailScreen() {
     );
   }
 
-  const { anime, rootAnime, franchise } = data;
+  const { anime, franchise } = data;
 
   const selectedEntry = [
     franchise.main,
@@ -80,17 +80,14 @@ export default function AnimeDetailScreen() {
     ...franchise.other,
   ].find((entry) => entry.id === animeId);
 
-  // Alle Staffeln eines Franchises gehören zum selben lokalen Haupteintrag.
-  // Deshalb müssen Status und gespeicherte Bestandteile immer über dessen ID
-  // geladen werden – nicht über die AniList-ID der gerade geöffneten Staffel.
   const animeData = {
-    id: rootAnime.id,
+    id: anime.id,
     title:
-      rootAnime.title.english ??
-      rootAnime.title.romaji ??
-      rootAnime.title.native ??
+      anime.title.english ??
+      anime.title.romaji ??
+      anime.title.native ??
       "Unbekannter Titel",
-    coverImage: rootAnime.coverImage.large,
+    coverImage: anime.coverImage.large,
   };
 
   return (
