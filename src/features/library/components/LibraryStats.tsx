@@ -13,20 +13,12 @@ export default function LibraryStats({
   total,
   watching,
   completed,
-  viewMode,
 }: LibraryStatsProps) {
-  const stats =
-    viewMode === "franchise"
-      ? [
-          { label: "Franchises", value: "—" },
-          { label: "Schaue ich", value: "—" },
-          { label: "Abgeschlossen", value: "—" },
-        ]
-      : [
-          { label: "Gesamt", value: total },
-          { label: "Schaue ich", value: watching },
-          { label: "Abgeschlossen", value: completed },
-        ];
+  const stats = [
+    { label: "Franchises", value: total },
+    { label: "Schaue ich", value: watching },
+    { label: "Abgeschlossen", value: completed },
+  ];
 
   return (
     <View className="flex-row gap-3">
