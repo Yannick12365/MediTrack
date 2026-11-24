@@ -55,14 +55,29 @@ async function executeAniListRequest(
 
     lastRequestAt = Date.now();
 
-    const response = await fetch(ANILIST_API_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify({ query, variables }),
-    });
+    let response: Response;
+
+    try {
+      response = await fetch(ANILIST_API_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({ query, variables }),
+      });
+    } catch (error) {
+      // Bei AniList-429-Antworten ohne CORS-Header sieht der Browser nur
+      // "Failed to fetch". Dann ist der HTTP-Status für JavaScript unsichtbar.
+      // Eine kurze globale Pause verhindert, dass die restliche Queue weiterfeuert.
+      rateLimitedUntil = Math.max(rateLimitedUntil, Date.now() + 30000);
+      console.warn(
+        "AniList-Anfrage nicht lesbar (möglicherweise Rate Limit/CORS). " +
+          "Die Request-Queue pausiert für 30 Sekunden.",
+        error,
+      );
+      throw error;
+    }
 
     if (response.status === 429) {
       if (attempt >= MAX_RATE_LIMIT_RETRIES) {
