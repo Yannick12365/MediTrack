@@ -13,9 +13,13 @@ export default function LibraryStats({
   total,
   watching,
   completed,
+  viewMode,
 }: LibraryStatsProps) {
   const stats = [
-    { label: "Franchises", value: total },
+    {
+      label: viewMode === "franchise" ? "Franchises" : "Titel",
+      value: total,
+    },
     { label: "Schaue ich", value: watching },
     { label: "Abgeschlossen", value: completed },
   ];

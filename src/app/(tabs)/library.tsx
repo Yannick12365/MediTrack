@@ -201,25 +201,37 @@ export default function LibraryScreen() {
     staleTime: 1000 * 60 * 10,
   });
 
-  const franchiseCards = useMemo<LibraryFranchiseCardData[]>(() => {
+  const allFranchiseCards = useMemo<LibraryFranchiseCardData[]>(() => {
     if (!allMedia || !allParts || !franchiseQuery.data) {
       return [];
     }
 
-    return franchiseQuery.data
-      .map((franchise) => ({
-        ...franchise,
-        status: getFranchiseStatus(franchise, allParts),
-      }))
-      .filter((franchise) => {
-        const matchesCategory =
-          category === "Alle" || franchise.category === category;
+    return franchiseQuery.data.map((franchise) => ({
+      ...franchise,
+      status: getFranchiseStatus(franchise, allParts),
+    }));
+  }, [allMedia, allParts, franchiseQuery.data]);
 
-        const matchesStatus = status === "Alle" || franchise.status === status;
+  const franchiseCards = useMemo(() => {
+    return allFranchiseCards.filter((franchise) => {
+      const matchesCategory =
+        category === "Alle" || franchise.category === category;
 
-        return matchesCategory && matchesStatus;
-      });
-  }, [allMedia, allParts, franchiseQuery.data, category, status]);
+      const matchesStatus = status === "Alle" || franchise.status === status;
+
+      return matchesCategory && matchesStatus;
+    });
+  }, [allFranchiseCards, category, status]);
+
+  const franchiseTotal = allFranchiseCards.length;
+
+  const franchiseWatching = allFranchiseCards.filter(
+    (item) => item.status === "watching",
+  ).length;
+
+  const franchiseCompleted = allFranchiseCards.filter(
+    (item) => item.status === "completed",
+  ).length;
 
   const totalCount = allMedia?.length ?? 0;
 
@@ -261,9 +273,13 @@ export default function LibraryScreen() {
         <LibraryViewToggle selectedView={viewMode} onViewChange={setViewMode} />
 
         <LibraryStats
-          total={totalCount}
-          watching={watchingCount}
-          completed={completedCount}
+          total={viewMode === "franchise" ? franchiseTotal : totalCount}
+          watching={
+            viewMode === "franchise" ? franchiseWatching : watchingCount
+          }
+          completed={
+            viewMode === "franchise" ? franchiseCompleted : completedCount
+          }
           viewMode={viewMode}
         />
 
