@@ -33,6 +33,7 @@ interface StoredEntryRow extends StoredAnimeRow {
 
 export interface StoredAnimeFranchise {
   anime: AniListAnimeDetail;
+  rootAnimeId: number;
   entries: AnimeFranchiseEntry[];
 }
 
@@ -158,7 +159,23 @@ export async function saveAnimeFranchise(
     );
 
     if (existing) {
-      return;
+      // Bestehende Franchise-Struktur aktualisieren, statt veraltete
+      // AniList-Beziehungen dauerhaft weiterzuverwenden. media_parts bleibt
+      // unangetastet, sodass persönliche Status und Fortschritte erhalten bleiben.
+      await database.runAsync(
+        "UPDATE franchises SET root_anilist_id = ?, title = ?, cover_image = ? WHERE id = ?",
+        mainAnime.id,
+        mainAnime.title.english ??
+          mainAnime.title.romaji ??
+          mainAnime.title.native ??
+          "Unbekanntes Franchise",
+        mainAnime.coverImage.large,
+        existing.id,
+      );
+      await database.runAsync(
+        "DELETE FROM franchise_entries WHERE franchise_id = ?",
+        existing.id,
+      );
     }
 
     await upsertAnime(database, mainAnime);
@@ -173,12 +190,16 @@ export async function saveAnimeFranchise(
       mainAnime.title.native ??
       "Unbekanntes Franchise";
 
-    const result = await database.runAsync(
-      "INSERT INTO franchises (root_anilist_id, title, cover_image) VALUES (?, ?, ?)",
-      mainAnime.id,
-      title,
-      mainAnime.coverImage.large,
-    );
+    const franchiseId = existing
+      ? existing.id
+      : (
+          await database.runAsync(
+            "INSERT INTO franchises (root_anilist_id, title, cover_image) VALUES (?, ?, ?)",
+            mainAnime.id,
+            title,
+            mainAnime.coverImage.large,
+          )
+        ).lastInsertRowId;
 
     for (let index = 0; index < entries.length; index += 1) {
       const entry = entries[index];
@@ -187,7 +208,7 @@ export async function saveAnimeFranchise(
         `INSERT OR IGNORE INTO franchise_entries
          (franchise_id, anilist_id, relation_type, position)
          VALUES (?, ?, ?, ?)`,
-        result.lastInsertRowId,
+        franchiseId,
         entry.media.id,
         entry.relationType,
         index,
@@ -234,6 +255,7 @@ export async function getStoredAnimeFranchise(
 
   return {
     anime: toAnime(selectedRow),
+    rootAnimeId: franchise.root_anilist_id,
     entries: rows.map((row) => ({
       media: toAnime(row),
       relationType:
