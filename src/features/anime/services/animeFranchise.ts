@@ -1,4 +1,4 @@
-import { getAnimeRelations } from "../api/anilist";
+import { getAnimeRelationsBatch } from "../api/anilist";
 
 import type {
   AniListAnimeDetail,
@@ -11,21 +11,13 @@ export interface AnimeFranchiseEntry {
   relationType: AniListRelation["relationType"] | "MAIN";
 }
 
-const INCLUDED_RELATIONS = [
-  "PREQUEL",
-  "SEQUEL",
-  "PARENT",
-  "CONTAINS",
-  "SIDE_STORY",
-  "OTHER",
-] as const;
-
-const INCLUDED_FORMATS = ["TV", "TV_SHORT", "MOVIE", "SPECIAL", "OVA", "ONA"];
-const MAX_FRANCHISE_SIZE = 30;
-
 /**
- * Durchläuft die AniList-Beziehungen sequenziell. Die API-Antwort einer
- * Relations-Abfrage enthält bereits die Daten der verbundenen Anime.
+ * Ermittelt die vollständige, über AniList-Beziehungen verbundene Anime-Gruppe.
+ *
+ * Alle Anime einer BFS-Ebene werden in einer einzigen Batch-Anfrage geladen.
+ * Es gibt bewusst kein künstliches Größenlimit: Zyklen und doppelte Kanten
+ * werden über visited verhindert. Nicht-Anime-Verknüpfungen (z. B. Manga)
+ * werden ausgeschlossen.
  */
 export async function getAnimeFranchise(
   mainAnime: AniListAnimeDetail,
@@ -37,31 +29,18 @@ export async function getAnimeFranchise(
 
   let currentLevel: number[] = [mainAnime.id];
 
-  while (currentLevel.length > 0 && visited.size < MAX_FRANCHISE_SIZE) {
-    const nextLevel: number[] = [];
+  while (currentLevel.length > 0) {
+    const relationResults = await getAnimeRelationsBatch(currentLevel);
+    const nextLevel = new Set<number>();
 
-    for (const id of currentLevel) {
-      const relations = await getAnimeRelations(id);
-
-      for (const relation of relations) {
-        if (!INCLUDED_RELATIONS.includes(
-          relation.relationType as (typeof INCLUDED_RELATIONS)[number],
-        )) {
-          continue;
-        }
-
+    for (const mediaWithRelations of relationResults) {
+      for (const relation of mediaWithRelations.relations.edges) {
         const relatedAnime = relation.node;
 
-        if (
-          !relatedAnime.format ||
-          !INCLUDED_FORMATS.includes(relatedAnime.format) ||
-          visited.has(relatedAnime.id)
-        ) {
+        // AniList-Beziehungen können auch Manga enthalten. Diese gehören
+        // nicht in die Anime-Franchise.
+        if (relatedAnime.type !== "ANIME" || visited.has(relatedAnime.id)) {
           continue;
-        }
-
-        if (visited.size >= MAX_FRANCHISE_SIZE) {
-          break;
         }
 
         visited.add(relatedAnime.id);
@@ -69,16 +48,12 @@ export async function getAnimeFranchise(
           media: relatedAnime,
           relationType: relation.relationType,
         });
-        nextLevel.push(relatedAnime.id);
-      }
-
-      if (visited.size >= MAX_FRANCHISE_SIZE) {
-        break;
+        nextLevel.add(relatedAnime.id);
       }
     }
 
-    currentLevel = nextLevel;
+    currentLevel = [...nextLevel];
   }
 
-  return Array.from(franchise.values());
+  return [...franchise.values()];
 }
