@@ -1,5 +1,6 @@
 import { getAnimeDetail } from "../api/anilist";
 import type { AniListRelation } from "../types/anilist";
+import type { AnimeFranchiseEntry } from "./animeFranchise";
 import { getAnimeFranchise } from "./animeFranchise";
 import {
   getStoredAnimeFranchise,
@@ -21,9 +22,7 @@ const INCLUDED_FRANCHISE_RELATIONS: AniListRelation["relationType"][] = [
 ];
 
 function hasOutdatedFranchiseRelations(
-  entries: Awaited<ReturnType<typeof getStoredAnimeFranchise>> extends infer T
-    ? T extends { entries: infer E } ? E : never
-    : never,
+  entries: AnimeFranchiseEntry[],
 ): boolean {
   return entries.some(
     (entry) =>
