@@ -7,7 +7,6 @@ import { router } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Modal,
   Pressable,
   Text,
@@ -35,6 +34,8 @@ export default function DatabaseScreen() {
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [pendingDelete, setPendingDelete] = useState<PendingDelete>(null);
   const [deleting, setDeleting] = useState(false);
+  const [resetConfirmVisible, setResetConfirmVisible] = useState(false);
+  const [resetting, setResetting] = useState(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -62,7 +63,7 @@ export default function DatabaseScreen() {
 
   const deleteEntry = (row: DatabaseRow) => {
     if (typeof row.id !== "number") {
-      Alert.alert("Fehler", "Die ID des Eintrags ist ungültig.");
+      setError("Die ID des Eintrags ist ungültig.");
       return;
     }
 
@@ -95,9 +96,41 @@ export default function DatabaseScreen() {
       }
     } catch (err) {
       console.error("Eintrag konnte nicht gelöscht werden:", err);
-      Alert.alert("Fehler", "Der Eintrag konnte nicht gelöscht werden.");
+      setError("Der Eintrag konnte nicht gelöscht werden.");
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const resetDatabase = async () => {
+    if (resetting) return;
+
+    try {
+      setResetting(true);
+      const database = await getDatabase();
+
+      await database.withTransactionAsync(async () => {
+        // Erst abhängige Tabellen leeren, danach die übergeordneten Tabellen.
+        await database.execAsync(`
+          DELETE FROM franchise_entries;
+          DELETE FROM franchises;
+          DELETE FROM anime;
+          DELETE FROM media_parts;
+          DELETE FROM media;
+          DELETE FROM sqlite_sequence
+          WHERE name IN ('media', 'media_parts', 'franchises');
+        `);
+      });
+
+      setResetConfirmVisible(false);
+      setExpandedId(null);
+      setError(null);
+      await loadData();
+    } catch (err) {
+      console.error("Datenbank konnte nicht vollständig geleert werden:", err);
+      setError("Die Datenbank konnte nicht vollständig geleert werden.");
+    } finally {
+      setResetting(false);
     }
   };
 
@@ -165,6 +198,30 @@ export default function DatabaseScreen() {
               className="rounded-lg bg-surface-secondary px-4 py-2"
             >
               <Text className="font-semibold text-text">Aktualisieren</Text>
+            </Pressable>
+          </View>
+
+          <View className="gap-2 rounded-2xl border border-error/50 bg-error/5 p-4">
+            <View className="flex-row items-center gap-2">
+              <AppIcon name="alertTriangle" size={18} color={colors.error} />
+              <Text className="font-semibold text-error">
+                Gefahrenbereich
+              </Text>
+            </View>
+            <Text className="text-sm leading-5 text-text-secondary">
+              Löscht sämtliche Medien, Medienteile, Anime-Daten und gespeicherten
+              Franchise-Verknüpfungen dauerhaft von diesem Gerät.
+            </Text>
+            <Pressable
+              onPress={() => setResetConfirmVisible(true)}
+              disabled={resetting || deleting}
+              style={{ backgroundColor: colors.error }}
+              className="mt-1 flex-row items-center justify-center gap-2 rounded-xl p-3"
+            >
+              <AppIcon name="trash" size={18} color="#FFFFFF" />
+              <Text className="font-semibold text-white">
+                Gesamten Datenbankinhalt löschen
+              </Text>
             </Pressable>
           </View>
 
@@ -309,6 +366,53 @@ export default function DatabaseScreen() {
                   <ActivityIndicator color="#FFFFFF" />
                 ) : (
                   <Text className="font-semibold text-white">Löschen</Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={resetConfirmVisible}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => {
+          if (!resetting) setResetConfirmVisible(false);
+        }}
+      >
+        <View className="flex-1 items-center justify-center bg-black/70 px-6">
+          <View className="w-full max-w-md rounded-2xl border border-border bg-surface p-6">
+            <View className="mb-4 h-12 w-12 items-center justify-center rounded-full bg-error/15">
+              <AppIcon name="alertTriangle" size={24} color={colors.error} />
+            </View>
+            <Text className="text-xl font-bold text-text">
+              Gesamte Datenbank löschen?
+            </Text>
+            <Text className="mt-3 leading-6 text-text-secondary">
+              Diese Aktion entfernt alle Medien, Fortschritte, Anime-Metadaten
+              und Franchise-Daten dauerhaft. Die Tabellenstruktur bleibt
+              erhalten. Dieser Vorgang kann nicht rückgängig gemacht werden.
+            </Text>
+            <View className="mt-6 flex-row gap-3">
+              <Pressable
+                disabled={resetting}
+                onPress={() => setResetConfirmVisible(false)}
+                className="flex-1 items-center rounded-xl border border-border bg-surface-secondary px-4 py-3"
+              >
+                <Text className="font-semibold text-text">Abbrechen</Text>
+              </Pressable>
+              <Pressable
+                disabled={resetting}
+                onPress={resetDatabase}
+                style={{ backgroundColor: colors.error }}
+                className="flex-1 flex-row items-center justify-center gap-2 rounded-xl px-4 py-3"
+              >
+                {resetting ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text className="font-semibold text-white">Endgültig löschen</Text>
                 )}
               </Pressable>
             </View>
