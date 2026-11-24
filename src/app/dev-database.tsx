@@ -1,12 +1,26 @@
 import ScreenContainer from "@/components/layout/ScreenContainer";
 import SectionHeader from "@/components/layout/SectionHeader";
+import AppIcon from "@/components/ui/AppIcon";
 import { getDatabase } from "@/database/database";
 import { colors } from "@/theme";
+import { router } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  Alert,
+  Modal,
+  Pressable,
+  Text,
+  View,
+} from "react-native";
 
 type TableName = "media" | "media_parts";
 type DatabaseRow = Record<string, unknown>;
+
+type PendingDelete = {
+  row: DatabaseRow;
+  table: TableName;
+} | null;
 
 const TABLES: { name: TableName; label: string }[] = [
   { name: "media", label: "Medien" },
@@ -19,6 +33,8 @@ export default function DatabaseScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<PendingDelete>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -45,178 +61,260 @@ export default function DatabaseScreen() {
   }, [loadData]);
 
   const deleteEntry = (row: DatabaseRow) => {
-    const id = row.id;
-
-    if (typeof id !== "number") {
+    if (typeof row.id !== "number") {
       Alert.alert("Fehler", "Die ID des Eintrags ist ungültig.");
       return;
     }
 
-    const title = String(row.title ?? `Eintrag #${id}`);
-
-    Alert.alert(
-      "Eintrag löschen?",
-      selectedTable === "media"
-        ? `Möchtest du "${title}" wirklich löschen? Zugehörige Medien-Teile werden ebenfalls gelöscht.`
-        : `Möchtest du "${title}" wirklich löschen?`,
-      [
-        {
-          text: "Abbrechen",
-          style: "cancel",
-        },
-        {
-          text: "Löschen",
-          style: "destructive",
-          onPress: async () => {
-            try {
-              const database = await getDatabase();
-
-              await database.runAsync(
-                `DELETE FROM "${selectedTable}" WHERE id = ?`,
-                [id],
-              );
-
-              setExpandedId(null);
-              await loadData();
-            } catch (err) {
-              console.error("Eintrag konnte nicht gelöscht werden:", err);
-              Alert.alert(
-                "Fehler",
-                "Der Eintrag konnte nicht gelöscht werden.",
-              );
-            }
-          },
-        },
-      ],
-    );
+    setPendingDelete({
+      row,
+      table: selectedTable,
+    });
   };
 
+  const confirmDelete = async () => {
+    if (!pendingDelete || deleting) return;
+
+    const { row, table } = pendingDelete;
+    const id = row.id;
+
+    if (typeof id !== "number") return;
+
+    try {
+      setDeleting(true);
+
+      const database = await getDatabase();
+
+      await database.runAsync(`DELETE FROM "${table}" WHERE id = ?`, [id]);
+
+      setPendingDelete(null);
+      setExpandedId(null);
+
+      if (table === selectedTable) {
+        await loadData();
+      }
+    } catch (err) {
+      console.error("Eintrag konnte nicht gelöscht werden:", err);
+      Alert.alert("Fehler", "Der Eintrag konnte nicht gelöscht werden.");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const pendingTitle = pendingDelete
+    ? String(pendingDelete.row.title ?? `Eintrag #${pendingDelete.row.id}`)
+    : "";
+
   return (
-    <ScreenContainer>
-      <SectionHeader
-        eyebrow="ENTWICKLUNG"
-        title="Datenbank"
-        subtitle="Direkter Einblick in die lokal gespeicherten Daten."
-      />
-
-      <View className="mb-5 flex-row gap-3">
-        {TABLES.map((table) => {
-          const active = selectedTable === table.name;
-
-          return (
-            <Pressable
-              key={table.name}
-              onPress={() => setSelectedTable(table.name)}
-              className={`flex-1 items-center rounded-xl border p-3 ${
-                active
-                  ? "border-primary bg-primary/15"
-                  : "border-border bg-surface"
-              }`}
-            >
-              <Text
-                className={`font-semibold ${
-                  active ? "text-primary-light" : "text-text-secondary"
-                }`}
-              >
-                {table.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      <View className="mb-4 flex-row items-center justify-between">
-        <Text className="text-sm text-text-secondary">
-          {rows.length} Einträge
-        </Text>
-
+    <ScreenContainer safeAreaBottom>
+      <View className="gap-8">
         <Pressable
-          onPress={loadData}
-          className="rounded-lg bg-surface-secondary px-4 py-2"
+          onPress={() => {
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace("/(tabs)/settings");
+            }
+          }}
+          className="flex-row items-center gap-2 self-start"
         >
-          <Text className="font-semibold text-text">Aktualisieren</Text>
+          <AppIcon name="chevronLeft" color={colors.primary} />
+          <Text className="font-semibold text-primary">Zurück</Text>
         </Pressable>
-      </View>
 
-      {loading ? (
-        <View className="items-center py-12">
-          <ActivityIndicator size="large" color={colors.primary} />
-          <Text className="mt-3 text-text-secondary">
-            Daten werden geladen ...
-          </Text>
-        </View>
-      ) : error ? (
-        <View className="rounded-xl border border-error bg-surface p-4">
-          <Text className="text-error">{error}</Text>
-        </View>
-      ) : rows.length === 0 ? (
-        <View className="rounded-xl border border-border bg-surface p-6">
-          <Text className="text-center font-semibold text-text">
-            Keine Einträge vorhanden
-          </Text>
-          <Text className="mt-2 text-center text-sm text-text-secondary">
-            Diese Tabelle ist aktuell leer.
-          </Text>
-        </View>
-      ) : (
-        <View className="gap-3">
-          {rows.map((row, index) => {
-            const id = Number(row.id ?? index);
-            const expanded = expandedId === id;
-            const title = String(row.title ?? `Eintrag #${id}`);
+        <SectionHeader
+          eyebrow="ENTWICKLUNG"
+          title="Datenbank"
+          subtitle="Direkter Einblick in die lokal gespeicherten Daten."
+        />
 
-            return (
-              <View
-                key={String(row.id ?? index)}
-                className="overflow-hidden rounded-xl border border-border bg-surface"
-              >
+        <View className="gap-5">
+          <View className="flex-row gap-3">
+            {TABLES.map((table) => {
+              const active = selectedTable === table.name;
+
+              return (
                 <Pressable
-                  onPress={() => setExpandedId(expanded ? null : id)}
-                  className="flex-row items-center justify-between p-4"
+                  key={table.name}
+                  onPress={() => setSelectedTable(table.name)}
+                  className={`flex-1 items-center rounded-xl border p-3 ${
+                    active
+                      ? "border-primary bg-primary/15"
+                      : "border-border bg-surface"
+                  }`}
                 >
-                  <View className="flex-1">
-                    <Text className="font-bold text-text">{title}</Text>
-                    <Text className="mt-1 text-xs text-text-secondary">
-                      Eintrag #{String(row.id ?? index + 1)}
-                    </Text>
-                  </View>
-
-                  <Text className="ml-3 text-lg text-primary-light">
-                    {expanded ? "−" : "+"}
+                  <Text
+                    className={`font-semibold ${
+                      active ? "text-primary-light" : "text-text-secondary"
+                    }`}
+                  >
+                    {table.label}
                   </Text>
                 </Pressable>
+              );
+            })}
+          </View>
 
-                {expanded && (
-                  <View className="border-t border-border px-4 pb-4">
-                    {Object.entries(row).map(([key, value]) => (
-                      <View
-                        key={key}
-                        className="flex-row justify-between gap-4 border-b border-border py-3"
-                      >
-                        <Text className="flex-1 text-sm text-text-secondary">
-                          {key}
-                        </Text>
-                        <Text className="flex-1 text-right text-sm text-text">
-                          {value === null ? "NULL" : String(value)}
+          <View className="flex-row items-center justify-between">
+            <Text className="text-sm text-text-secondary">
+              {rows.length} Einträge
+            </Text>
+
+            <Pressable
+              onPress={loadData}
+              className="rounded-lg bg-surface-secondary px-4 py-2"
+            >
+              <Text className="font-semibold text-text">Aktualisieren</Text>
+            </Pressable>
+          </View>
+
+          {loading ? (
+            <View className="items-center py-12">
+              <ActivityIndicator size="large" color={colors.primary} />
+              <Text className="mt-3 text-text-secondary">
+                Daten werden geladen ...
+              </Text>
+            </View>
+          ) : error ? (
+            <View className="rounded-xl border border-error bg-surface p-4">
+              <Text className="text-error">{error}</Text>
+            </View>
+          ) : rows.length === 0 ? (
+            <View className="rounded-xl border border-border bg-surface p-6">
+              <Text className="text-center font-semibold text-text">
+                Keine Einträge vorhanden
+              </Text>
+              <Text className="mt-2 text-center text-sm text-text-secondary">
+                Diese Tabelle ist aktuell leer.
+              </Text>
+            </View>
+          ) : (
+            <View className="gap-3">
+              {rows.map((row, index) => {
+                const id = Number(row.id ?? index);
+                const expanded = expandedId === id;
+                const title = String(row.title ?? `Eintrag #${id}`);
+
+                return (
+                  <View
+                    key={String(row.id ?? index)}
+                    className="overflow-hidden rounded-xl border border-border bg-surface"
+                  >
+                    <Pressable
+                      onPress={() => setExpandedId(expanded ? null : id)}
+                      className="flex-row items-center justify-between p-4"
+                    >
+                      <View className="flex-1">
+                        <Text className="font-bold text-text">{title}</Text>
+                        <Text className="mt-1 text-xs text-text-secondary">
+                          Eintrag #{String(row.id ?? index + 1)}
                         </Text>
                       </View>
-                    ))}
 
-                    <Pressable
-                      onPress={() => deleteEntry(row)}
-                      className="mt-4 items-center rounded-lg border border-error/50 bg-error/10 px-4 py-3"
-                    >
-                      <Text className="font-semibold text-error">
-                        Eintrag löschen
+                      <Text className="ml-3 text-lg text-primary-light">
+                        {expanded ? "−" : "+"}
                       </Text>
                     </Pressable>
+
+                    {expanded && (
+                      <View className="border-t border-border px-4 pb-4">
+                        {Object.entries(row).map(([key, value]) => (
+                          <View
+                            key={key}
+                            className="flex-row justify-between gap-4 border-b border-border py-3"
+                          >
+                            <Text className="flex-1 text-sm text-text-secondary">
+                              {key}
+                            </Text>
+                            <Text className="flex-1 text-right text-sm text-text">
+                              {value === null ? "NULL" : String(value)}
+                            </Text>
+                          </View>
+                        ))}
+
+                        <Pressable
+                          onPress={() => deleteEntry(row)}
+                          style={{
+                            backgroundColor: "rgba(239, 68, 68, 0.18)",
+                            borderColor: colors.error,
+                            borderWidth: 1,
+                          }}
+                          className="mt-4 flex-row items-center justify-center gap-2 rounded-xl p-3"
+                        >
+                          <AppIcon
+                            name="close"
+                            size={18}
+                            color={colors.error}
+                          />
+                          <Text
+                            style={{ color: colors.error }}
+                            className="font-semibold"
+                          >
+                            Eintrag löschen
+                          </Text>
+                        </Pressable>
+                      </View>
+                    )}
                   </View>
-                )}
-              </View>
-            );
-          })}
+                );
+              })}
+            </View>
+          )}
         </View>
-      )}
+      </View>
+
+      <Modal
+        visible={pendingDelete !== null}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => {
+          if (!deleting) setPendingDelete(null);
+        }}
+      >
+        <View className="flex-1 items-center justify-center bg-black/60 px-6">
+          <View className="w-full max-w-md rounded-2xl border border-border bg-surface p-6">
+            <View className="mb-4 h-12 w-12 items-center justify-center rounded-full bg-error/15">
+              <AppIcon name="close" size={24} color={colors.error} />
+            </View>
+
+            <Text className="text-xl font-bold text-text">
+              Eintrag löschen?
+            </Text>
+
+            <Text className="mt-3 leading-6 text-text-secondary">
+              Möchtest du{" "}
+              <Text className="font-semibold text-text">{pendingTitle}</Text>{" "}
+              wirklich löschen?
+              {pendingDelete?.table === "media" &&
+                " Zugehörige Medien-Teile werden ebenfalls gelöscht."}
+            </Text>
+
+            <View className="mt-6 flex-row gap-3">
+              <Pressable
+                disabled={deleting}
+                onPress={() => setPendingDelete(null)}
+                className="flex-1 items-center rounded-xl border border-border bg-surface-secondary px-4 py-3"
+              >
+                <Text className="font-semibold text-text">Abbrechen</Text>
+              </Pressable>
+
+              <Pressable
+                disabled={deleting}
+                onPress={confirmDelete}
+                style={{ backgroundColor: colors.error }}
+                className="flex-1 flex-row items-center justify-center gap-2 rounded-xl px-4 py-3"
+              >
+                {deleting ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text className="font-semibold text-white">Löschen</Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </ScreenContainer>
   );
 }
