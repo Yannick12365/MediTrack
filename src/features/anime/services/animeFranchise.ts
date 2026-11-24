@@ -17,16 +17,18 @@ const INCLUDED_FRANCHISE_RELATIONS: AniListRelation["relationType"][] = [
   "PARENT",
   "CONTAINS",
   "SIDE_STORY",
+  "OTHER",
 ];
 
 /**
  * Ermittelt die zusammengehörigen Inhalte einer Anime-Franchise.
  *
  * Es werden nur Beziehungen berücksichtigt, die eine inhaltliche Verbindung
- * innerhalb einer Reihe beschreiben. Allgemeine Verweise wie OTHER,
- * CHARACTER, ADAPTATION oder SOURCE dürfen keine weiteren Anime-Franchises
- * in die Gruppe hineinziehen. Alle Anime einer BFS-Ebene werden gebündelt
- * geladen; Zyklen und doppelte Kanten verhindert visited.
+ * innerhalb einer Reihe beschreiben. Direkte OTHER-Verknüpfungen werden
+ * ebenfalls aufgenommen (z. B. zusammengehörige Cyberpunk-Staffeln), aber
+ * nicht rekursiv weiterverfolgt, damit keine fremden Reihen hineingezogen
+ * werden. Alle Anime einer BFS-Ebene werden gebündelt geladen; Zyklen und
+ * doppelte Kanten verhindert visited.
  */
 export async function getAnimeFranchise(
   mainAnime: AniListAnimeDetail,
@@ -46,9 +48,9 @@ export async function getAnimeFranchise(
       for (const relation of mediaWithRelations.relations.edges) {
         const relatedAnime = relation.node;
 
-        // Nur echte Reihen-Beziehungen verfolgen. Insbesondere OTHER,
-        // CHARACTER, ADAPTATION und SOURCE würden fremde Anime-Reihen
-        // transitiv in diese Franchise hineinziehen.
+        // OTHER nur als direkte Verknüpfung aufnehmen, nicht weiter verfolgen.
+        // So bleiben zusammengehörige Einzelteile verbunden, ohne fremde
+        // Anime-Reihen transitiv in diese Franchise hineinzuziehen.
         if (
           !INCLUDED_FRANCHISE_RELATIONS.includes(relation.relationType) ||
           relatedAnime.type !== "ANIME" ||
@@ -62,7 +64,9 @@ export async function getAnimeFranchise(
           media: relatedAnime,
           relationType: relation.relationType,
         });
-        nextLevel.add(relatedAnime.id);
+        if (relation.relationType !== "OTHER") {
+          nextLevel.add(relatedAnime.id);
+        }
       }
     }
 
