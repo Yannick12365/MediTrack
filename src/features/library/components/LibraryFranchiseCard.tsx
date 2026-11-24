@@ -57,19 +57,19 @@ export default function LibraryFranchiseCard({
         <View className="flex-row flex-wrap gap-2">
           <View className="rounded-lg bg-surface-secondary px-2 py-1">
             <Text className="text-xs text-text-secondary">
-              {seasonCount > 0 ? seasonCount : "—"} Staffeln
+              {seasonCount > 0 ? seasonCount : "0"} Staffeln
             </Text>
           </View>
 
           <View className="rounded-lg bg-surface-secondary px-2 py-1">
             <Text className="text-xs text-text-secondary">
-              {movieCount > 0 ? movieCount : "—"} Filme
+              {movieCount > 0 ? movieCount : "0"} Filme
             </Text>
           </View>
 
           <View className="rounded-lg bg-surface-secondary px-2 py-1">
             <Text className="text-xs text-text-secondary">
-              {specialCount > 0 ? specialCount : "—"} Specials
+              {specialCount > 0 ? specialCount : "0"} Specials
             </Text>
           </View>
         </View>
