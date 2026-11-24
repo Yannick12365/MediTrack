@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 
 import ScreenContainer from "@/components/layout/ScreenContainer";
@@ -165,10 +165,61 @@ function getFranchiseStatus(
   return "planned";
 }
 
+const ITEMS_PER_PAGE = 10;
+
+interface PaginationControlsProps {
+  currentPage: number;
+  totalPages: number;
+  onPageChange: (page: number) => void;
+}
+
+function PaginationControls({
+  currentPage,
+  totalPages,
+  onPageChange,
+}: PaginationControlsProps) {
+  if (totalPages <= 1) {
+    return null;
+  }
+
+  return (
+    <View className="flex-row items-center justify-between pt-2">
+      <Pressable
+        onPress={() => onPageChange(currentPage - 1)}
+        disabled={currentPage <= 1}
+        className={`rounded-xl px-4 py-2 ${currentPage <= 1 ? "bg-surface" : "bg-primary"}`}
+      >
+        <Text className={`font-semibold ${currentPage <= 1 ? "text-text-muted" : "text-white"}`}>
+          Zurück
+        </Text>
+      </Pressable>
+      <Text className="text-sm text-text-secondary">
+        Seite {currentPage} von {totalPages}
+      </Text>
+      <Pressable
+        onPress={() => onPageChange(currentPage + 1)}
+        disabled={currentPage >= totalPages}
+        className={`rounded-xl px-4 py-2 ${currentPage >= totalPages ? "bg-surface" : "bg-primary"}`}
+      >
+        <Text className={`font-semibold ${currentPage >= totalPages ? "text-text-muted" : "text-white"}`}>
+          Weiter
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
+
 export default function LibraryScreen() {
   const [category, setCategory] = useState<MediaCategoryFilter>("Alle");
   const [viewMode, setViewMode] = useState<LibraryViewMode>("franchise");
   const [status, setStatus] = useState<MediaStatusFilter>("Alle");
+  const [individualPage, setIndividualPage] = useState(1);
+  const [franchisePage, setFranchisePage] = useState(1);
+
+  useEffect(() => {
+    setIndividualPage(1);
+    setFranchisePage(1);
+  }, [category, status]);
 
   const filteredMediaQuery = useLibraryMedia({
     category: category === "Alle" ? undefined : category,
@@ -222,6 +273,26 @@ export default function LibraryScreen() {
       return matchesCategory && matchesStatus;
     });
   }, [allFranchiseCards, category, status]);
+
+  const individualTotalPages = Math.max(
+    1,
+    Math.ceil((media?.length ?? 0) / ITEMS_PER_PAGE),
+  );
+  const currentIndividualPage = Math.min(individualPage, individualTotalPages);
+  const paginatedMedia = (media ?? []).slice(
+    (currentIndividualPage - 1) * ITEMS_PER_PAGE,
+    currentIndividualPage * ITEMS_PER_PAGE,
+  );
+
+  const franchiseTotalPages = Math.max(
+    1,
+    Math.ceil(franchiseCards.length / ITEMS_PER_PAGE),
+  );
+  const currentFranchisePage = Math.min(franchisePage, franchiseTotalPages);
+  const paginatedFranchiseCards = franchiseCards.slice(
+    (currentFranchisePage - 1) * ITEMS_PER_PAGE,
+    currentFranchisePage * ITEMS_PER_PAGE,
+  );
 
   const franchiseTotal = allFranchiseCards.length;
 
@@ -344,7 +415,7 @@ export default function LibraryScreen() {
           ) : viewMode === "franchise" ? (
             franchiseCards.length > 0 ? (
               <View className="gap-3">
-                {franchiseCards.map((item) => (
+                {paginatedFranchiseCards.map((item) => (
                   <LibraryFranchiseCard
                     key={item.id}
                     title={item.title}
@@ -360,15 +431,25 @@ export default function LibraryScreen() {
                     }}
                   />
                 ))}
+                <PaginationControls
+                  currentPage={currentFranchisePage}
+                  totalPages={franchiseTotalPages}
+                  onPageChange={setFranchisePage}
+                />
               </View>
             ) : (
               <LibraryEmptyState hasFilters={hasFilters} />
             )
           ) : media && media.length > 0 ? (
             <View className="gap-3">
-              {media.map((item) => (
+              {paginatedMedia.map((item) => (
                 <LibraryMediaCard key={item.id} media={item} />
               ))}
+              <PaginationControls
+                currentPage={currentIndividualPage}
+                totalPages={individualTotalPages}
+                onPageChange={setIndividualPage}
+              />
             </View>
           ) : (
             <LibraryEmptyState hasFilters={hasFilters} />
