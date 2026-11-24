@@ -17,6 +17,8 @@ import LibraryViewToggle, {
   type LibraryViewMode,
 } from "@/features/library/components/LibraryViewToggle";
 
+import Pagination from "@/features/anime/components/Pagination";
+
 import { getAnimeDetail } from "@/features/anime/api/anilist";
 import { getAnimeFranchise } from "@/features/anime/services/animeFranchise";
 import { useLibraryMedia } from "@/features/library/hooks/useLibraryMedia";
@@ -26,6 +28,8 @@ import type { MediaRecord, MediaStatus } from "@/database/types";
 
 import { colors } from "@/theme";
 import type { MediaCategoryFilter, MediaStatusFilter } from "@/types/media";
+
+const ITEMS_PER_PAGE = 10;
 
 interface LibraryFranchiseData {
   id: string;
@@ -165,6 +169,22 @@ export default function LibraryScreen() {
 
   const [status, setStatus] = useState<MediaStatusFilter>("Alle");
 
+  // Separate Seiten für beide Ansichten.
+  const [franchisePage, setFranchisePage] = useState(1);
+  const [individualPage, setIndividualPage] = useState(1);
+
+  const handleCategoryChange = (nextCategory: MediaCategoryFilter) => {
+    setCategory(nextCategory);
+    setFranchisePage(1);
+    setIndividualPage(1);
+  };
+
+  const handleStatusChange = (nextStatus: MediaStatusFilter) => {
+    setStatus(nextStatus);
+    setFranchisePage(1);
+    setIndividualPage(1);
+  };
+
   const allMediaQuery = useLibraryMedia();
 
   const allPartsQuery = useQuery({
@@ -188,7 +208,7 @@ export default function LibraryScreen() {
   });
 
   // --------------------------------------------------
-  // Bestehende Franchise-Berechnungen
+  // Franchise-Berechnungen
   // --------------------------------------------------
 
   const allFranchiseCards = useMemo<LibraryFranchiseCardData[]>(() => {
@@ -213,6 +233,13 @@ export default function LibraryScreen() {
     });
   }, [allFranchiseCards, category, status]);
 
+  // Einträge der aktuellen Franchise-Seite.
+  const visibleFranchiseCards = useMemo(() => {
+    const startIndex = (franchisePage - 1) * ITEMS_PER_PAGE;
+
+    return franchiseCards.slice(startIndex, startIndex + ITEMS_PER_PAGE);
+  }, [franchiseCards, franchisePage]);
+
   const franchiseTotal = allFranchiseCards.length;
 
   const franchiseWatching = allFranchiseCards.filter(
@@ -224,7 +251,7 @@ export default function LibraryScreen() {
   ).length;
 
   // --------------------------------------------------
-  // Einzelansicht: Kategorien der übergeordneten Einträge
+  // Einzelansicht
   // --------------------------------------------------
 
   const mediaCategories = useMemo(() => {
@@ -254,7 +281,14 @@ export default function LibraryScreen() {
     });
   }, [allParts, mediaCategories, category, status]);
 
-  // Statistiken zählen einzelne Bestandteile statt Anime-Haupteinträge.
+  // Einträge der aktuellen Einzelansicht-Seite.
+  const visibleIndividualParts = useMemo(() => {
+    const startIndex = (individualPage - 1) * ITEMS_PER_PAGE;
+
+    return individualParts.slice(startIndex, startIndex + ITEMS_PER_PAGE);
+  }, [individualParts, individualPage]);
+
+  // Statistiken zählen weiterhin alle Bestandteile.
   const individualTotal = allParts?.length ?? 0;
 
   const individualWatching =
@@ -311,7 +345,7 @@ export default function LibraryScreen() {
 
           <LibraryCategoryFilter
             selectedCategory={category}
-            onCategoryChange={setCategory}
+            onCategoryChange={handleCategoryChange}
           />
         </View>
 
@@ -320,7 +354,7 @@ export default function LibraryScreen() {
 
           <LibraryStatusFilter
             selectedStatus={status}
-            onStatusChange={setStatus}
+            onStatusChange={handleStatusChange}
           />
         </View>
 
@@ -367,7 +401,7 @@ export default function LibraryScreen() {
           ) : viewMode === "franchise" ? (
             franchiseCards.length > 0 ? (
               <View className="gap-3">
-                {franchiseCards.map((item) => (
+                {visibleFranchiseCards.map((item) => (
                   <LibraryFranchiseCard
                     key={item.id}
                     title={item.title}
@@ -383,19 +417,35 @@ export default function LibraryScreen() {
                     }}
                   />
                 ))}
+
+                <Pagination
+                  currentPage={franchisePage}
+                  hasNextPage={
+                    franchisePage * ITEMS_PER_PAGE < franchiseCards.length
+                  }
+                  onPageChange={setFranchisePage}
+                />
               </View>
             ) : (
               <LibraryEmptyState hasFilters={hasFilters} />
             )
           ) : individualParts.length > 0 ? (
             <View className="gap-3">
-              {individualParts.map((part) => (
+              {visibleIndividualParts.map((part) => (
                 <LibraryMediaCard
                   key={part.id}
                   media={part}
                   category={mediaCategories.get(part.media_id) ?? "Anime"}
                 />
               ))}
+
+              <Pagination
+                currentPage={individualPage}
+                hasNextPage={
+                  individualPage * ITEMS_PER_PAGE < individualParts.length
+                }
+                onPageChange={setIndividualPage}
+              />
             </View>
           ) : (
             <LibraryEmptyState hasFilters={hasFilters} />
