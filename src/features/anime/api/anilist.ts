@@ -144,7 +144,7 @@ function requestAniList(
 
 const SEARCH_ANIME_QUERY = `
   query SearchAnime($search: String!, $page: Int!) {
-    Page(page: $page, perPage: 10) {
+    Page(page: $page, perPage: 50) {
       pageInfo {
         currentPage
         hasNextPage
