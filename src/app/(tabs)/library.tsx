@@ -1,7 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 
 import ScreenContainer from "@/components/layout/ScreenContainer";
 import AppIcon from "@/components/ui/AppIcon";
@@ -35,9 +41,16 @@ export default function LibraryScreen() {
   const [status, setStatus] = useState<MediaStatusFilter>("Alle");
   const [franchisePage, setFranchisePage] = useState(1);
   const [individualPage, setIndividualPage] = useState(1);
+  const [search, setSearch] = useState("");
 
   const handleCategoryChange = (nextCategory: MediaCategoryFilter) => {
     setCategory(nextCategory);
+    setFranchisePage(1);
+    setIndividualPage(1);
+  };
+
+  const handleSearchChange = (value: string) => {
+    setSearch(value);
     setFranchisePage(1);
     setIndividualPage(1);
   };
@@ -61,16 +74,23 @@ export default function LibraryScreen() {
   const allMedia = allMediaQuery.data;
   const allParts = allPartsQuery.data;
   const allFranchiseCards = franchiseQuery.data ?? [];
+  const normalizedSearch = search.trim().toLowerCase();
 
   const franchiseCards = useMemo(
     () =>
       allFranchiseCards.filter((franchise) => {
+        const matchesSearch =
+          !normalizedSearch ||
+          franchise.title.toLowerCase().includes(normalizedSearch);
+
         const matchesCategory =
           category === "Alle" || franchise.category === category;
+
         const matchesStatus = status === "Alle" || franchise.status === status;
-        return matchesCategory && matchesStatus;
+
+        return matchesSearch && matchesCategory && matchesStatus;
       }),
-    [allFranchiseCards, category, status],
+    [allFranchiseCards, category, status, normalizedSearch],
   );
 
   const visibleFranchiseCards = useMemo(() => {
@@ -97,11 +117,18 @@ export default function LibraryScreen() {
 
     return allParts.filter((part) => {
       const partCategory = mediaCategories.get(part.media_id) ?? "Anime";
+
+      const matchesSearch =
+        !normalizedSearch ||
+        part.title.toLowerCase().includes(normalizedSearch);
+
       const matchesCategory = category === "Alle" || partCategory === category;
+
       const matchesStatus = status === "Alle" || part.status === status;
-      return matchesCategory && matchesStatus;
+
+      return matchesSearch && matchesCategory && matchesStatus;
     });
-  }, [allParts, mediaCategories, category, status]);
+  }, [allParts, mediaCategories, category, status, normalizedSearch]);
 
   const visibleIndividualParts = useMemo(() => {
     const startIndex = (individualPage - 1) * ITEMS_PER_PAGE;
@@ -114,7 +141,8 @@ export default function LibraryScreen() {
   const individualCompleted =
     allParts?.filter((part) => part.status === "completed").length ?? 0;
 
-  const hasFilters = category !== "Alle" || status !== "Alle";
+  const hasFilters =
+    category !== "Alle" || status !== "Alle" || normalizedSearch.length > 0;
   const isLoading =
     allMediaQuery.isLoading ||
     allPartsQuery.isLoading ||
@@ -144,6 +172,30 @@ export default function LibraryScreen() {
           }
           viewMode={viewMode}
         />
+
+        <View className="flex-row items-center rounded-xl border border-border bg-surface px-4">
+          <TextInput
+            value={search}
+            onChangeText={handleSearchChange}
+            placeholder="Titel suchen ..."
+            placeholderTextColor={colors.textMuted}
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="search"
+            className="min-h-12 flex-1 py-3 text-base text-text"
+          />
+
+          {search.length > 0 && (
+            <Pressable
+              onPress={() => handleSearchChange("")}
+              accessibilityRole="button"
+              accessibilityLabel="Suche löschen"
+              className="ml-2 rounded-full px-2 py-1"
+            >
+              <Text className="text-lg font-semibold text-text-muted">×</Text>
+            </Pressable>
+          )}
+        </View>
 
         <View className="gap-3">
           <Text className="text-base font-bold text-text">Kategorie</Text>
