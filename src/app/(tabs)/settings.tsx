@@ -23,6 +23,11 @@ type SettingsItemProps = {
   disabled?: boolean;
 };
 
+type ImportProgress = {
+  current: number;
+  total: number;
+};
+
 function SettingsItem({
   title,
   description,
@@ -55,6 +60,10 @@ function SettingsItem({
 export default function SettingsScreen() {
   const [isWorking, setIsWorking] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [importProgress, setImportProgress] = useState<ImportProgress | null>(
+    null,
+  );
+
   const queryClient = useQueryClient();
 
   async function handleExport() {
@@ -90,10 +99,25 @@ export default function SettingsScreen() {
 
     try {
       setIsWorking(true);
+      setImportProgress(null);
 
-      const result = await importDatabaseFromCsv();
+      const result = await importDatabaseFromCsv((progress) => {
+        setImportProgress(progress);
+      });
 
-      if (result.media === 0 && result.mediaParts === 0) {
+      // Bibliotheksdaten und Franchise-Ansicht aktualisieren.
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["library-media"] }),
+        queryClient.invalidateQueries({ queryKey: ["anime-media-parts"] }),
+        queryClient.invalidateQueries({ queryKey: ["library-franchises"] }),
+      ]);
+
+      if (
+        result.media === 0 &&
+        result.mediaParts === 0 &&
+        result.franchisesProcessed === 0 &&
+        result.franchisesFailed === 0
+      ) {
         setFeedback({
           title: "Keine neuen Einträge",
           message:
@@ -104,13 +128,6 @@ export default function SettingsScreen() {
         return;
       }
 
-      // Bibliotheksdaten und Franchise-Ansicht aktualisieren.
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["library-media"] }),
-        queryClient.invalidateQueries({ queryKey: ["anime-media-parts"] }),
-        queryClient.invalidateQueries({ queryKey: ["library-franchises"] }),
-      ]);
-
       const messages = [
         `${result.media} Medien importiert.`,
         `${result.mediaParts} Medienteile importiert.`,
@@ -118,17 +135,19 @@ export default function SettingsScreen() {
         "Bereits vorhandene Einträge wurden übersprungen.",
       ];
 
-      if (result.franchisesFailed > 0) {
-        messages.push(
-          "",
-          `${result.franchisesProcessed} AniList-Franchises geladen.`,
-          `${result.franchisesFailed} Franchise-Abfragen waren nicht erfolgreich.`,
-          "Du kannst die fehlenden Daten später erneut laden, sobald AniList erreichbar ist.",
-        );
-      } else if (result.franchisesProcessed > 0) {
+      if (result.franchisesProcessed > 0) {
         messages.push(
           "",
           `${result.franchisesProcessed} AniList-Franchise-Einträge verarbeitet.`,
+        );
+      }
+
+      if (result.franchisesFailed > 0) {
+        messages.push(
+          "",
+          "Die Franchise-Abfragen wurden wegen eines API-Fehlers vorsorglich gestoppt.",
+          `${result.franchisesSkipped} weitere Franchise-Abfragen wurden übersprungen.`,
+          "Du kannst den Import später erneut durchführen, um die fehlenden Daten nachzuladen.",
         );
       }
 
@@ -151,6 +170,7 @@ export default function SettingsScreen() {
       });
     } finally {
       setIsWorking(false);
+      setImportProgress(null);
     }
   }
 
@@ -198,11 +218,36 @@ export default function SettingsScreen() {
         </View>
 
         {isWorking && (
-          <View className="flex-row items-center justify-center gap-3 rounded-xl border border-border bg-surface p-4">
-            <ActivityIndicator size="small" color={colors.primary} />
-            <Text className="text-sm text-text-secondary">
-              Daten werden verarbeitet ...
-            </Text>
+          <View className="gap-3 rounded-xl border border-border bg-surface p-4">
+            <View className="flex-row items-center justify-center gap-3">
+              <ActivityIndicator size="small" color={colors.primary} />
+
+              <Text className="text-sm text-text-secondary">
+                {importProgress
+                  ? "Franchise-Daten werden verarbeitet ..."
+                  : "Daten werden verarbeitet ..."}
+              </Text>
+            </View>
+
+            {importProgress && importProgress.total > 0 && (
+              <>
+                <View className="h-2 overflow-hidden rounded-full bg-border">
+                  <View
+                    className="h-full rounded-full bg-primary"
+                    style={{
+                      width: `${
+                        (importProgress.current / importProgress.total) * 100
+                      }%`,
+                    }}
+                  />
+                </View>
+
+                <Text className="text-center text-xs text-text-secondary">
+                  {importProgress.current} von {importProgress.total}{" "}
+                  AniList-Einträgen verarbeitet
+                </Text>
+              </>
+            )}
           </View>
         )}
       </View>

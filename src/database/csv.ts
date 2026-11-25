@@ -26,6 +26,11 @@ const CSV_HEADERS = [
 
 type CsvRecord = Record<string, string>;
 
+export type ImportProgress = {
+  current: number;
+  total: number;
+};
+
 function escapeCsv(value: unknown): string {
   if (value === null || value === undefined) return "";
 
@@ -241,12 +246,23 @@ export async function exportDatabaseToCsv(): Promise<void> {
   }
 }
 
-export async function importDatabaseFromCsv(): Promise<{
+export async function importDatabaseFromCsv(
+  onProgress?: (progress: ImportProgress) => void,
+): Promise<{
   media: number;
   mediaParts: number;
   franchisesProcessed: number;
   franchisesFailed: number;
+  franchisesSkipped: number;
 }> {
+  const emptyResult = {
+    media: 0,
+    mediaParts: 0,
+    franchisesProcessed: 0,
+    franchisesFailed: 0,
+    franchisesSkipped: 0,
+  };
+
   const result = await DocumentPicker.getDocumentAsync({
     type: ["text/csv", "text/comma-separated-values", "text/plain"],
     copyToCacheDirectory: true,
@@ -254,12 +270,7 @@ export async function importDatabaseFromCsv(): Promise<{
   });
 
   if (result.canceled || !result.assets?.length) {
-    return {
-      media: 0,
-      mediaParts: 0,
-      franchisesProcessed: 0,
-      franchisesFailed: 0,
-    };
+    return emptyResult;
   }
 
   const asset = result.assets[0];
@@ -429,27 +440,49 @@ export async function importDatabaseFromCsv(): Promise<{
     }
   });
 
-  // Nach dem Datenbankimport die AniList-Franchises wiederherstellen.
-  const anilistEntries = await db.getAllAsync<{ external_id: number }>(
-    `SELECT DISTINCT external_id
-     FROM media_parts
-     WHERE source = 'anilist'
-     ORDER BY external_id ASC`,
-  );
+  // Nur eindeutige AniList-IDs aus der CSV-Datei berücksichtigen.
+  // Der Cache überspringt Franchises, die bereits vollständig gespeichert sind.
+  const anilistIds = [
+    ...new Set(
+      partRecords
+        .filter((record) => record.source === "anilist")
+        .map((record) => requiredNumber(record.external_id, "external_id")),
+    ),
+  ];
 
   let franchisesProcessed = 0;
   let franchisesFailed = 0;
+  let franchisesSkipped = 0;
 
-  for (const entry of anilistEntries) {
+  onProgress?.({
+    current: 0,
+    total: anilistIds.length,
+  });
+
+  // Wichtig: Keine parallelen Requests starten.
+  // Bei einem Fehler abbrechen, damit die AniList-API nicht weiter belastet wird.
+  for (let index = 0; index < anilistIds.length; index++) {
+    const animeId = anilistIds[index];
+
     try {
-      await ensureAnimeFranchiseCached(entry.external_id);
+      await ensureAnimeFranchiseCached(animeId);
       franchisesProcessed++;
+
+      onProgress?.({
+        current: index + 1,
+        total: anilistIds.length,
+      });
     } catch (error) {
       franchisesFailed++;
+      franchisesSkipped = anilistIds.length - index - 1;
+
       console.warn(
-        `Franchise für AniList-ID ${entry.external_id} konnte nicht geladen werden:`,
+        `Franchise für AniList-ID ${animeId} konnte nicht geladen werden. ` +
+          "Weitere Franchise-Abfragen werden abgebrochen:",
         error,
       );
+
+      break;
     }
   }
 
@@ -458,5 +491,6 @@ export async function importDatabaseFromCsv(): Promise<{
     mediaParts: importedParts,
     franchisesProcessed,
     franchisesFailed,
+    franchisesSkipped,
   };
 }
