@@ -1,3 +1,4 @@
+import { ensureAnimeFranchiseCached } from "@/features/anime/services/animeFranchiseCache";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
@@ -140,7 +141,7 @@ function validateRecord(record: CsvRecord, index: number): void {
   requiredNumber(record.progress, "progress");
 }
 
-export async function exportDatabaseToCsv(): Promise<boolean> {
+export async function exportDatabaseToCsv(): Promise<void> {
   const db = await getDatabase();
 
   const media = await db.getAllAsync<any>(
@@ -200,9 +201,7 @@ export async function exportDatabaseToCsv(): Promise<boolean> {
   }
 
   const csv = "\uFEFF" + rows.join("\n");
-  const fileName = "meditrack-export.csv";
 
-  // Web: CSV direkt herunterladen.
   if (Platform.OS === "web") {
     const blob = new Blob([csv], {
       type: "text/csv;charset=utf-8;",
@@ -212,7 +211,7 @@ export async function exportDatabaseToCsv(): Promise<boolean> {
     const link = document.createElement("a");
 
     link.href = url;
-    link.download = fileName;
+    link.download = "meditrack-export.csv";
 
     document.body.appendChild(link);
     link.click();
@@ -220,34 +219,10 @@ export async function exportDatabaseToCsv(): Promise<boolean> {
 
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 
-    return true;
+    return;
   }
 
-  // Android: Speicherort über den Android-Dateiauswahldialog wählen.
-  if (Platform.OS === "android") {
-    const permission =
-      await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
-
-    // Benutzer hat die Ordnerauswahl abgebrochen.
-    if (!permission.granted) {
-      return false;
-    }
-
-    const fileUri = await FileSystem.StorageAccessFramework.createFileAsync(
-      permission.directoryUri,
-      fileName,
-      "text/csv",
-    );
-
-    await FileSystem.writeAsStringAsync(fileUri, csv, {
-      encoding: FileSystem.EncodingType.UTF8,
-    });
-
-    return true;
-  }
-
-  // Andere native Plattformen: Teilen als Fallback.
-  const fileUri = `${FileSystem.cacheDirectory}${fileName}`;
+  const fileUri = `${FileSystem.cacheDirectory}meditrack-export.csv`;
 
   await FileSystem.writeAsStringAsync(fileUri, csv, {
     encoding: FileSystem.EncodingType.UTF8,
@@ -259,18 +234,18 @@ export async function exportDatabaseToCsv(): Promise<boolean> {
       dialogTitle: "MediTrack CSV-Export",
       UTI: "public.comma-separated-values-text",
     });
-
-    return true;
+  } else {
+    throw new Error(
+      "Teilen von Dateien wird auf diesem Gerät nicht unterstützt.",
+    );
   }
-
-  throw new Error(
-    "Das Speichern der Datei wird auf diesem Gerät nicht unterstützt.",
-  );
 }
 
 export async function importDatabaseFromCsv(): Promise<{
   media: number;
   mediaParts: number;
+  franchisesProcessed: number;
+  franchisesFailed: number;
 }> {
   const result = await DocumentPicker.getDocumentAsync({
     type: ["text/csv", "text/comma-separated-values", "text/plain"],
@@ -279,13 +254,17 @@ export async function importDatabaseFromCsv(): Promise<{
   });
 
   if (result.canceled || !result.assets?.length) {
-    return { media: 0, mediaParts: 0 };
+    return {
+      media: 0,
+      mediaParts: 0,
+      franchisesProcessed: 0,
+      franchisesFailed: 0,
+    };
   }
 
   const asset = result.assets[0];
   let csv: string;
 
-  // Web: Datei direkt über das File-Objekt auslesen.
   if (Platform.OS === "web") {
     if (!asset.file) {
       throw new Error("Die ausgewählte Datei konnte nicht gelesen werden.");
@@ -293,7 +272,6 @@ export async function importDatabaseFromCsv(): Promise<{
 
     csv = await asset.file.text();
   } else {
-    // Android und iOS: Datei über Expo FileSystem lesen.
     csv = await FileSystem.readAsStringAsync(asset.uri, {
       encoding: FileSystem.EncodingType.UTF8,
     });
@@ -341,7 +319,6 @@ export async function importDatabaseFromCsv(): Promise<{
   let importedMedia = 0;
   let importedParts = 0;
 
-  // CSV-ID -> lokale Datenbank-ID
   const mediaIdMap = new Map<string, number>();
 
   await db.withTransactionAsync(async () => {
@@ -452,8 +429,34 @@ export async function importDatabaseFromCsv(): Promise<{
     }
   });
 
+  // Nach dem Datenbankimport die AniList-Franchises wiederherstellen.
+  const anilistEntries = await db.getAllAsync<{ external_id: number }>(
+    `SELECT DISTINCT external_id
+     FROM media_parts
+     WHERE source = 'anilist'
+     ORDER BY external_id ASC`,
+  );
+
+  let franchisesProcessed = 0;
+  let franchisesFailed = 0;
+
+  for (const entry of anilistEntries) {
+    try {
+      await ensureAnimeFranchiseCached(entry.external_id);
+      franchisesProcessed++;
+    } catch (error) {
+      franchisesFailed++;
+      console.warn(
+        `Franchise für AniList-ID ${entry.external_id} konnte nicht geladen werden:`,
+        error,
+      );
+    }
+  }
+
   return {
     media: importedMedia,
     mediaParts: importedParts,
+    franchisesProcessed,
+    franchisesFailed,
   };
 }

@@ -4,6 +4,7 @@ import AppIcon from "@/components/ui/AppIcon";
 import type { IconName } from "@/constants/icons";
 import { exportDatabaseToCsv, importDatabaseFromCsv } from "@/database/csv";
 import { colors } from "@/theme";
+import { useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Modal, Pressable, Text, View } from "react-native";
@@ -43,7 +44,6 @@ function SettingsItem({
 
       <View className="flex-1 gap-1">
         <Text className="text-base font-semibold text-text">{title}</Text>
-
         <Text className="text-sm text-text-secondary">{description}</Text>
       </View>
 
@@ -55,6 +55,7 @@ function SettingsItem({
 export default function SettingsScreen() {
   const [isWorking, setIsWorking] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const queryClient = useQueryClient();
 
   async function handleExport() {
     if (isWorking) return;
@@ -62,15 +63,12 @@ export default function SettingsScreen() {
     try {
       setIsWorking(true);
 
-      const exported = await exportDatabaseToCsv();
-
-      // Benutzer hat den Android-Speicherdialog abgebrochen.
-      if (!exported) return;
+      await exportDatabaseToCsv();
 
       setFeedback({
         title: "Export erfolgreich",
         message:
-          "Dein Datenbankexport wurde erstellt und gespeichert bzw. der Download wurde gestartet.",
+          "Dein Datenbankexport wurde erstellt. Falls du im Browser bist, sollte der Download gestartet sein.",
         success: true,
       });
     } catch (error) {
@@ -106,14 +104,40 @@ export default function SettingsScreen() {
         return;
       }
 
-      setFeedback({
-        title: "Import abgeschlossen",
-        message: [
-          `${result.media} Medien importiert.`,
-          `${result.mediaParts} Medienteile importiert.`,
+      // Bibliotheksdaten und Franchise-Ansicht aktualisieren.
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["library-media"] }),
+        queryClient.invalidateQueries({ queryKey: ["anime-media-parts"] }),
+        queryClient.invalidateQueries({ queryKey: ["library-franchises"] }),
+      ]);
+
+      const messages = [
+        `${result.media} Medien importiert.`,
+        `${result.mediaParts} Medienteile importiert.`,
+        "",
+        "Bereits vorhandene Einträge wurden übersprungen.",
+      ];
+
+      if (result.franchisesFailed > 0) {
+        messages.push(
           "",
-          "Bereits vorhandene Einträge wurden übersprungen.",
-        ].join("\n"),
+          `${result.franchisesProcessed} AniList-Franchises geladen.`,
+          `${result.franchisesFailed} Franchise-Abfragen waren nicht erfolgreich.`,
+          "Du kannst die fehlenden Daten später erneut laden, sobald AniList erreichbar ist.",
+        );
+      } else if (result.franchisesProcessed > 0) {
+        messages.push(
+          "",
+          `${result.franchisesProcessed} AniList-Franchise-Einträge verarbeitet.`,
+        );
+      }
+
+      setFeedback({
+        title:
+          result.franchisesFailed > 0
+            ? "Import teilweise abgeschlossen"
+            : "Import abgeschlossen",
+        message: messages.join("\n"),
         success: true,
       });
     } catch (error) {
@@ -139,7 +163,6 @@ export default function SettingsScreen() {
           subtitle="Verwalte deine Daten und die App."
         />
 
-        {/* Datenverwaltung */}
         <View className="gap-3">
           <Text className="text-base font-bold text-text">Datenverwaltung</Text>
 
@@ -162,7 +185,6 @@ export default function SettingsScreen() {
 
         <View className="h-px bg-border" />
 
-        {/* Entwicklung */}
         <View className="gap-3">
           <Text className="text-base font-bold text-text">Entwicklung</Text>
 
@@ -175,11 +197,9 @@ export default function SettingsScreen() {
           />
         </View>
 
-        {/* Ladeanzeige */}
         {isWorking && (
           <View className="flex-row items-center justify-center gap-3 rounded-xl border border-border bg-surface p-4">
             <ActivityIndicator size="small" color={colors.primary} />
-
             <Text className="text-sm text-text-secondary">
               Daten werden verarbeitet ...
             </Text>
@@ -187,7 +207,6 @@ export default function SettingsScreen() {
         )}
       </View>
 
-      {/* Feedback Modal */}
       <Modal
         visible={feedback !== null}
         transparent
@@ -196,7 +215,6 @@ export default function SettingsScreen() {
       >
         <View className="flex-1 items-center justify-center bg-black/70 px-6">
           <View className="w-full max-w-md rounded-3xl border border-border bg-surface p-6">
-            {/* Status Icon */}
             <View className="mb-5 items-center">
               <View
                 className="h-16 w-16 items-center justify-center rounded-full"
@@ -222,7 +240,6 @@ export default function SettingsScreen() {
               {feedback?.message}
             </Text>
 
-            {/* Schließen */}
             <Pressable
               onPress={() => setFeedback(null)}
               className="mt-6 items-center rounded-xl bg-primary px-5 py-3 active:opacity-80"
