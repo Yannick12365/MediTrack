@@ -62,12 +62,15 @@ export default function SettingsScreen() {
     try {
       setIsWorking(true);
 
-      await exportDatabaseToCsv();
+      const exported = await exportDatabaseToCsv();
+
+      // Benutzer hat den Android-Speicherdialog abgebrochen.
+      if (!exported) return;
 
       setFeedback({
         title: "Export erfolgreich",
         message:
-          "Dein Datenbankexport wurde erstellt. Falls du im Browser bist, sollte der Download gestartet sein.",
+          "Dein Datenbankexport wurde erstellt und gespeichert bzw. der Download wurde gestartet.",
         success: true,
       });
     } catch (error) {

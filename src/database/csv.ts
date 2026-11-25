@@ -140,7 +140,7 @@ function validateRecord(record: CsvRecord, index: number): void {
   requiredNumber(record.progress, "progress");
 }
 
-export async function exportDatabaseToCsv(): Promise<void> {
+export async function exportDatabaseToCsv(): Promise<boolean> {
   const db = await getDatabase();
 
   const media = await db.getAllAsync<any>(
@@ -200,7 +200,9 @@ export async function exportDatabaseToCsv(): Promise<void> {
   }
 
   const csv = "\uFEFF" + rows.join("\n");
+  const fileName = "meditrack-export.csv";
 
+  // Web: CSV direkt herunterladen.
   if (Platform.OS === "web") {
     const blob = new Blob([csv], {
       type: "text/csv;charset=utf-8;",
@@ -210,19 +212,42 @@ export async function exportDatabaseToCsv(): Promise<void> {
     const link = document.createElement("a");
 
     link.href = url;
-    link.download = "meditrack-export.csv";
+    link.download = fileName;
 
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
 
-    // URL erst nach dem Start des Downloads freigeben.
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 
-    return;
+    return true;
   }
 
-  const fileUri = `${FileSystem.cacheDirectory}meditrack-export.csv`;
+  // Android: Speicherort über den Android-Dateiauswahldialog wählen.
+  if (Platform.OS === "android") {
+    const permission =
+      await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
+
+    // Benutzer hat die Ordnerauswahl abgebrochen.
+    if (!permission.granted) {
+      return false;
+    }
+
+    const fileUri = await FileSystem.StorageAccessFramework.createFileAsync(
+      permission.directoryUri,
+      fileName,
+      "text/csv",
+    );
+
+    await FileSystem.writeAsStringAsync(fileUri, csv, {
+      encoding: FileSystem.EncodingType.UTF8,
+    });
+
+    return true;
+  }
+
+  // Andere native Plattformen: Teilen als Fallback.
+  const fileUri = `${FileSystem.cacheDirectory}${fileName}`;
 
   await FileSystem.writeAsStringAsync(fileUri, csv, {
     encoding: FileSystem.EncodingType.UTF8,
@@ -234,11 +259,13 @@ export async function exportDatabaseToCsv(): Promise<void> {
       dialogTitle: "MediTrack CSV-Export",
       UTI: "public.comma-separated-values-text",
     });
-  } else {
-    throw new Error(
-      "Teilen von Dateien wird auf diesem Gerät nicht unterstützt.",
-    );
+
+    return true;
   }
+
+  throw new Error(
+    "Das Speichern der Datei wird auf diesem Gerät nicht unterstützt.",
+  );
 }
 
 export async function importDatabaseFromCsv(): Promise<{
