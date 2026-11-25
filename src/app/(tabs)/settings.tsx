@@ -4,6 +4,7 @@ import AppIcon from "@/components/ui/AppIcon";
 import type { IconName } from "@/constants/icons";
 import { exportDatabaseToCsv, importDatabaseFromCsv } from "@/database/csv";
 import { colors } from "@/theme";
+import { useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Modal, Pressable, Text, View } from "react-native";
@@ -20,6 +21,11 @@ type SettingsItemProps = {
   icon: IconName;
   onPress: () => void;
   disabled?: boolean;
+};
+
+type ImportProgress = {
+  current: number;
+  total: number;
 };
 
 function SettingsItem({
@@ -43,7 +49,6 @@ function SettingsItem({
 
       <View className="flex-1 gap-1">
         <Text className="text-base font-semibold text-text">{title}</Text>
-
         <Text className="text-sm text-text-secondary">{description}</Text>
       </View>
 
@@ -55,6 +60,11 @@ function SettingsItem({
 export default function SettingsScreen() {
   const [isWorking, setIsWorking] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [importProgress, setImportProgress] = useState<ImportProgress | null>(
+    null,
+  );
+
+  const queryClient = useQueryClient();
 
   async function handleExport() {
     if (isWorking) return;
@@ -89,10 +99,25 @@ export default function SettingsScreen() {
 
     try {
       setIsWorking(true);
+      setImportProgress(null);
 
-      const result = await importDatabaseFromCsv();
+      const result = await importDatabaseFromCsv((progress) => {
+        setImportProgress(progress);
+      });
 
-      if (result.media === 0 && result.mediaParts === 0) {
+      // Bibliotheksdaten und Franchise-Ansicht aktualisieren.
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["library-media"] }),
+        queryClient.invalidateQueries({ queryKey: ["anime-media-parts"] }),
+        queryClient.invalidateQueries({ queryKey: ["library-franchises"] }),
+      ]);
+
+      if (
+        result.media === 0 &&
+        result.mediaParts === 0 &&
+        result.franchisesProcessed === 0 &&
+        result.franchisesFailed === 0
+      ) {
         setFeedback({
           title: "Keine neuen Einträge",
           message:
@@ -103,14 +128,35 @@ export default function SettingsScreen() {
         return;
       }
 
-      setFeedback({
-        title: "Import abgeschlossen",
-        message: [
-          `${result.media} Medien importiert.`,
-          `${result.mediaParts} Medienteile importiert.`,
+      const messages = [
+        `${result.media} Medien importiert.`,
+        `${result.mediaParts} Medienteile importiert.`,
+        "",
+        "Bereits vorhandene Einträge wurden übersprungen.",
+      ];
+
+      if (result.franchisesProcessed > 0) {
+        messages.push(
           "",
-          "Bereits vorhandene Einträge wurden übersprungen.",
-        ].join("\n"),
+          `${result.franchisesProcessed} AniList-Franchise-Einträge verarbeitet.`,
+        );
+      }
+
+      if (result.franchisesFailed > 0) {
+        messages.push(
+          "",
+          "Die Franchise-Abfragen wurden wegen eines API-Fehlers vorsorglich gestoppt.",
+          `${result.franchisesSkipped} weitere Franchise-Abfragen wurden übersprungen.`,
+          "Du kannst den Import später erneut durchführen, um die fehlenden Daten nachzuladen.",
+        );
+      }
+
+      setFeedback({
+        title:
+          result.franchisesFailed > 0
+            ? "Import teilweise abgeschlossen"
+            : "Import abgeschlossen",
+        message: messages.join("\n"),
         success: true,
       });
     } catch (error) {
@@ -124,6 +170,7 @@ export default function SettingsScreen() {
       });
     } finally {
       setIsWorking(false);
+      setImportProgress(null);
     }
   }
 
@@ -136,7 +183,6 @@ export default function SettingsScreen() {
           subtitle="Verwalte deine Daten und die App."
         />
 
-        {/* Datenverwaltung */}
         <View className="gap-3">
           <Text className="text-base font-bold text-text">Datenverwaltung</Text>
 
@@ -159,7 +205,6 @@ export default function SettingsScreen() {
 
         <View className="h-px bg-border" />
 
-        {/* Entwicklung */}
         <View className="gap-3">
           <Text className="text-base font-bold text-text">Entwicklung</Text>
 
@@ -172,19 +217,41 @@ export default function SettingsScreen() {
           />
         </View>
 
-        {/* Ladeanzeige */}
         {isWorking && (
-          <View className="flex-row items-center justify-center gap-3 rounded-xl border border-border bg-surface p-4">
-            <ActivityIndicator size="small" color={colors.primary} />
+          <View className="gap-3 rounded-xl border border-border bg-surface p-4">
+            <View className="flex-row items-center justify-center gap-3">
+              <ActivityIndicator size="small" color={colors.primary} />
 
-            <Text className="text-sm text-text-secondary">
-              Daten werden verarbeitet ...
-            </Text>
+              <Text className="text-sm text-text-secondary">
+                {importProgress
+                  ? "Franchise-Daten werden verarbeitet ..."
+                  : "Daten werden verarbeitet ..."}
+              </Text>
+            </View>
+
+            {importProgress && importProgress.total > 0 && (
+              <>
+                <View className="h-2 overflow-hidden rounded-full bg-border">
+                  <View
+                    className="h-full rounded-full bg-primary"
+                    style={{
+                      width: `${
+                        (importProgress.current / importProgress.total) * 100
+                      }%`,
+                    }}
+                  />
+                </View>
+
+                <Text className="text-center text-xs text-text-secondary">
+                  {importProgress.current} von {importProgress.total}{" "}
+                  AniList-Einträgen verarbeitet
+                </Text>
+              </>
+            )}
           </View>
         )}
       </View>
 
-      {/* Feedback Modal */}
       <Modal
         visible={feedback !== null}
         transparent
@@ -193,7 +260,6 @@ export default function SettingsScreen() {
       >
         <View className="flex-1 items-center justify-center bg-black/70 px-6">
           <View className="w-full max-w-md rounded-3xl border border-border bg-surface p-6">
-            {/* Status Icon */}
             <View className="mb-5 items-center">
               <View
                 className="h-16 w-16 items-center justify-center rounded-full"
@@ -219,7 +285,6 @@ export default function SettingsScreen() {
               {feedback?.message}
             </Text>
 
-            {/* Schließen */}
             <Pressable
               onPress={() => setFeedback(null)}
               className="mt-6 items-center rounded-xl bg-primary px-5 py-3 active:opacity-80"

@@ -2,17 +2,12 @@ import ScreenContainer from "@/components/layout/ScreenContainer";
 import SectionHeader from "@/components/layout/SectionHeader";
 import AppIcon from "@/components/ui/AppIcon";
 import { getDatabase } from "@/database/database";
+import Pagination from "@/features/anime/components/Pagination";
 import { colors } from "@/theme";
-import { router } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
+import { router } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import {
-  ActivityIndicator,
-  Modal,
-  Pressable,
-  Text,
-  View,
-} from "react-native";
+import { ActivityIndicator, Modal, Pressable, Text, View } from "react-native";
 
 type TableName = "media" | "media_parts";
 type DatabaseRow = Record<string, unknown>;
@@ -22,6 +17,8 @@ type PendingDelete = {
   table: TableName;
 } | null;
 
+const ITEMS_PER_PAGE = 10;
+
 const TABLES: { name: TableName; label: string }[] = [
   { name: "media", label: "Medien" },
   { name: "media_parts", label: "Medien-Teile" },
@@ -29,6 +26,7 @@ const TABLES: { name: TableName; label: string }[] = [
 
 export default function DatabaseScreen() {
   const queryClient = useQueryClient();
+
   const [selectedTable, setSelectedTable] = useState<TableName>("media");
   const [rows, setRows] = useState<DatabaseRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -38,6 +36,7 @@ export default function DatabaseScreen() {
   const [deleting, setDeleting] = useState(false);
   const [resetConfirmVisible, setResetConfirmVisible] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -48,6 +47,7 @@ export default function DatabaseScreen() {
       const result = await database.getAllAsync<DatabaseRow>(
         `SELECT * FROM "${selectedTable}" ORDER BY id DESC`,
       );
+
       setRows(result);
     } catch (err) {
       console.error("Datenbank konnte nicht gelesen werden:", err);
@@ -60,8 +60,23 @@ export default function DatabaseScreen() {
 
   useEffect(() => {
     setExpandedId(null);
+    setCurrentPage(1);
     loadData();
   }, [loadData]);
+
+  // Pagination berechnen
+  const totalPages = Math.max(1, Math.ceil(rows.length / ITEMS_PER_PAGE));
+
+  // Aktuelle Seite korrigieren, falls Einträge gelöscht wurden.
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
+  const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
+
+  const visibleRows = rows.slice(startIndex, startIndex + ITEMS_PER_PAGE);
 
   const deleteEntry = (row: DatabaseRow) => {
     if (typeof row.id !== "number") {
@@ -124,13 +139,14 @@ export default function DatabaseScreen() {
         `);
       });
 
-      // Alle gecachten Listen- und Detaildaten verwerfen, damit nach dem
-      // Zurücknavigieren ausschließlich der aktuelle SQLite-Inhalt erscheint.
+      // Alle gecachten Listen- und Detaildaten verwerfen.
       queryClient.clear();
 
       setResetConfirmVisible(false);
       setExpandedId(null);
+      setCurrentPage(1);
       setError(null);
+
       await loadData();
     } catch (err) {
       console.error("Datenbank konnte nicht vollständig geleert werden:", err);
@@ -175,7 +191,11 @@ export default function DatabaseScreen() {
               return (
                 <Pressable
                   key={table.name}
-                  onPress={() => setSelectedTable(table.name)}
+                  onPress={() => {
+                    setSelectedTable(table.name);
+                    setCurrentPage(1);
+                    setExpandedId(null);
+                  }}
                   className={`flex-1 items-center rounded-xl border p-3 ${
                     active
                       ? "border-primary bg-primary/15"
@@ -210,14 +230,14 @@ export default function DatabaseScreen() {
           <View className="gap-2 rounded-2xl border border-error/50 bg-error/5 p-4">
             <View className="flex-row items-center gap-2">
               <AppIcon name="info" size={18} color={colors.error} />
-              <Text className="font-semibold text-error">
-                Gefahrenbereich
-              </Text>
+              <Text className="font-semibold text-error">Gefahrenbereich</Text>
             </View>
+
             <Text className="text-sm leading-5 text-text-secondary">
-              Löscht sämtliche Medien, Medienteile, Anime-Daten und gespeicherten
-              Franchise-Verknüpfungen dauerhaft von diesem Gerät.
+              Löscht sämtliche Medien, Medienteile, Anime-Daten und
+              gespeicherten Franchise-Verknüpfungen dauerhaft von diesem Gerät.
             </Text>
+
             <Pressable
               onPress={() => setResetConfirmVisible(true)}
               disabled={resetting || deleting}
@@ -253,14 +273,14 @@ export default function DatabaseScreen() {
             </View>
           ) : (
             <View className="gap-3">
-              {rows.map((row, index) => {
-                const id = Number(row.id ?? index);
+              {visibleRows.map((row, index) => {
+                const id = Number(row.id ?? startIndex + index);
                 const expanded = expandedId === id;
                 const title = String(row.title ?? `Eintrag #${id}`);
 
                 return (
                   <View
-                    key={String(row.id ?? index)}
+                    key={String(row.id ?? startIndex + index)}
                     className="overflow-hidden rounded-xl border border-border bg-surface"
                   >
                     <Pressable
@@ -270,7 +290,7 @@ export default function DatabaseScreen() {
                       <View className="flex-1">
                         <Text className="font-bold text-text">{title}</Text>
                         <Text className="mt-1 text-xs text-text-secondary">
-                          Eintrag #{String(row.id ?? index + 1)}
+                          Eintrag #{String(row.id ?? startIndex + index + 1)}
                         </Text>
                       </View>
 
@@ -321,6 +341,16 @@ export default function DatabaseScreen() {
                   </View>
                 );
               })}
+
+              <Pagination
+                currentPage={currentPage}
+                hasNextPage={currentPage < totalPages}
+                onPageChange={(page) => {
+                  setCurrentPage(page);
+                  setExpandedId(null);
+                }}
+                disabled={loading || deleting}
+              />
             </View>
           )}
         </View>
@@ -393,14 +423,17 @@ export default function DatabaseScreen() {
             <View className="mb-4 h-12 w-12 items-center justify-center rounded-full bg-error/15">
               <AppIcon name="info" size={24} color={colors.error} />
             </View>
+
             <Text className="text-xl font-bold text-text">
               Gesamte Datenbank löschen?
             </Text>
+
             <Text className="mt-3 leading-6 text-text-secondary">
               Diese Aktion entfernt alle Medien, Fortschritte, Anime-Metadaten
               und Franchise-Daten dauerhaft. Die Tabellenstruktur bleibt
               erhalten. Dieser Vorgang kann nicht rückgängig gemacht werden.
             </Text>
+
             <View className="mt-6 flex-row gap-3">
               <Pressable
                 disabled={resetting}
@@ -409,6 +442,7 @@ export default function DatabaseScreen() {
               >
                 <Text className="font-semibold text-text">Abbrechen</Text>
               </Pressable>
+
               <Pressable
                 disabled={resetting}
                 onPress={resetDatabase}
@@ -418,7 +452,9 @@ export default function DatabaseScreen() {
                 {resetting ? (
                   <ActivityIndicator color="#FFFFFF" />
                 ) : (
-                  <Text className="font-semibold text-white">Endgültig löschen</Text>
+                  <Text className="font-semibold text-white">
+                    Endgültig löschen
+                  </Text>
                 )}
               </Pressable>
             </View>

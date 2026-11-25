@@ -1,3 +1,4 @@
+import { ensureAnimeFranchiseCached } from "@/features/anime/services/animeFranchiseCache";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
@@ -24,6 +25,11 @@ const CSV_HEADERS = [
 ];
 
 type CsvRecord = Record<string, string>;
+
+export type ImportProgress = {
+  current: number;
+  total: number;
+};
 
 function escapeCsv(value: unknown): string {
   if (value === null || value === undefined) return "";
@@ -216,7 +222,6 @@ export async function exportDatabaseToCsv(): Promise<void> {
     link.click();
     document.body.removeChild(link);
 
-    // URL erst nach dem Start des Downloads freigeben.
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 
     return;
@@ -241,10 +246,23 @@ export async function exportDatabaseToCsv(): Promise<void> {
   }
 }
 
-export async function importDatabaseFromCsv(): Promise<{
+export async function importDatabaseFromCsv(
+  onProgress?: (progress: ImportProgress) => void,
+): Promise<{
   media: number;
   mediaParts: number;
+  franchisesProcessed: number;
+  franchisesFailed: number;
+  franchisesSkipped: number;
 }> {
+  const emptyResult = {
+    media: 0,
+    mediaParts: 0,
+    franchisesProcessed: 0,
+    franchisesFailed: 0,
+    franchisesSkipped: 0,
+  };
+
   const result = await DocumentPicker.getDocumentAsync({
     type: ["text/csv", "text/comma-separated-values", "text/plain"],
     copyToCacheDirectory: true,
@@ -252,13 +270,12 @@ export async function importDatabaseFromCsv(): Promise<{
   });
 
   if (result.canceled || !result.assets?.length) {
-    return { media: 0, mediaParts: 0 };
+    return emptyResult;
   }
 
   const asset = result.assets[0];
   let csv: string;
 
-  // Web: Datei direkt über das File-Objekt auslesen.
   if (Platform.OS === "web") {
     if (!asset.file) {
       throw new Error("Die ausgewählte Datei konnte nicht gelesen werden.");
@@ -266,7 +283,6 @@ export async function importDatabaseFromCsv(): Promise<{
 
     csv = await asset.file.text();
   } else {
-    // Android und iOS: Datei über Expo FileSystem lesen.
     csv = await FileSystem.readAsStringAsync(asset.uri, {
       encoding: FileSystem.EncodingType.UTF8,
     });
@@ -314,7 +330,6 @@ export async function importDatabaseFromCsv(): Promise<{
   let importedMedia = 0;
   let importedParts = 0;
 
-  // CSV-ID -> lokale Datenbank-ID
   const mediaIdMap = new Map<string, number>();
 
   await db.withTransactionAsync(async () => {
@@ -425,8 +440,57 @@ export async function importDatabaseFromCsv(): Promise<{
     }
   });
 
+  // Nur eindeutige AniList-IDs aus der CSV-Datei berücksichtigen.
+  // Der Cache überspringt Franchises, die bereits vollständig gespeichert sind.
+  const anilistIds = [
+    ...new Set(
+      partRecords
+        .filter((record) => record.source === "anilist")
+        .map((record) => requiredNumber(record.external_id, "external_id")),
+    ),
+  ];
+
+  let franchisesProcessed = 0;
+  let franchisesFailed = 0;
+  let franchisesSkipped = 0;
+
+  onProgress?.({
+    current: 0,
+    total: anilistIds.length,
+  });
+
+  // Wichtig: Keine parallelen Requests starten.
+  // Bei einem Fehler abbrechen, damit die AniList-API nicht weiter belastet wird.
+  for (let index = 0; index < anilistIds.length; index++) {
+    const animeId = anilistIds[index];
+
+    try {
+      await ensureAnimeFranchiseCached(animeId);
+      franchisesProcessed++;
+
+      onProgress?.({
+        current: index + 1,
+        total: anilistIds.length,
+      });
+    } catch (error) {
+      franchisesFailed++;
+      franchisesSkipped = anilistIds.length - index - 1;
+
+      console.warn(
+        `Franchise für AniList-ID ${animeId} konnte nicht geladen werden. ` +
+          "Weitere Franchise-Abfragen werden abgebrochen:",
+        error,
+      );
+
+      break;
+    }
+  }
+
   return {
     media: importedMedia,
     mediaParts: importedParts,
+    franchisesProcessed,
+    franchisesFailed,
+    franchisesSkipped,
   };
 }
