@@ -1,11 +1,10 @@
-import { ensureAnimeFranchiseCached } from "@/features/anime/services/animeFranchiseCache";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import { Platform } from "react-native";
+import DirectFileReader from "../../modules/direct-file-reader/src/DirectFileReaderModule";
 import { getDatabase } from "./database";
-
-const EXPORT_FILE_NAME = "meditrack-export";
+import { addAnimeIdsToFranchiseQueue } from "./franchiseImportQueueRepository";
 
 const CSV_HEADERS = [
   "record_type",
@@ -49,38 +48,7 @@ function createCsvRow(values: unknown[]): string {
   return values.map(escapeCsv).join(",");
 }
 
-/**
- * Deutsche Excel-Versionen speichern CSV oft mit Semikolon statt Komma.
- * Das Trennzeichen wird deshalb anhand der Kopfzeile erkannt.
- */
-function detectDelimiter(csv: string): string {
-  const firstLine = csv.split(/\r?\n/, 1)[0] ?? "";
-  const commas = (firstLine.match(/,/g) ?? []).length;
-  const semicolons = (firstLine.match(/;/g) ?? []).length;
-
-  return semicolons > commas ? ";" : ",";
-}
-
-/**
- * Ergänzt Datenbankfehler um den betroffenen Datensatz,
- * damit klar ist, welche Zeile den Import abgebrochen hat.
- */
-async function withRowContext<T>(
-  record: CsvRecord,
-  action: () => Promise<T>,
-): Promise<T> {
-  try {
-    return await action();
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-
-    throw new Error(
-      `Fehler bei "${record.title}" (${record.record_type}, CSV-ID ${record.id}): ${message}`,
-    );
-  }
-}
-
-function parseCsv(csv: string, delimiter = ","): string[][] {
+function parseCsv(csv: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let value = "";
@@ -95,7 +63,7 @@ function parseCsv(csv: string, delimiter = ","): string[][] {
       i++;
     } else if (char === '"') {
       insideQuotes = !insideQuotes;
-    } else if (char === delimiter && !insideQuotes) {
+    } else if (char === "," && !insideQuotes) {
       row.push(value);
       value = "";
     } else if ((char === "\n" || char === "\r") && !insideQuotes) {
@@ -180,32 +148,8 @@ function validateRecord(record: CsvRecord, index: number): void {
 }
 
 /**
- * Teilen-Menü (iOS: enthält "In Dateien sichern").
- */
-async function shareCsvFile(csv: string): Promise<void> {
-  const fileUri = `${FileSystem.cacheDirectory}${EXPORT_FILE_NAME}.csv`;
-
-  await FileSystem.writeAsStringAsync(fileUri, csv, {
-    encoding: FileSystem.EncodingType.UTF8,
-  });
-
-  if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(fileUri, {
-      mimeType: "text/csv",
-      dialogTitle: "MediTrack CSV-Export",
-      UTI: "public.comma-separated-values-text",
-    });
-  } else {
-    throw new Error(
-      "Teilen von Dateien wird auf diesem Gerät nicht unterstützt.",
-    );
-  }
-}
-
-/**
- * Android: Der Nutzer wählt über das Storage Access Framework einen Ordner
- * (z. B. Downloads), die Datei wird dort direkt gespeichert.
- * Gibt false zurück, wenn der Nutzer abbricht.
+ * Speichert die CSV-Datei auf Android über den Storage Access Framework.
+ * Der Benutzer kann dabei den gewünschten Speicherort auswählen.
  */
 async function saveCsvOnAndroid(csv: string): Promise<boolean> {
   const permissions =
@@ -215,21 +159,27 @@ async function saveCsvOnAndroid(csv: string): Promise<boolean> {
     return false;
   }
 
-  // Ohne Dateiendung übergeben: Android ergänzt ".csv" anhand des MIME-Types.
-  const targetUri = await FileSystem.StorageAccessFramework.createFileAsync(
+  const fileUri = await FileSystem.StorageAccessFramework.createFileAsync(
     permissions.directoryUri,
-    EXPORT_FILE_NAME,
+    "meditrack-export.csv",
     "text/csv",
   );
 
-  await FileSystem.writeAsStringAsync(targetUri, csv, {
+  await FileSystem.writeAsStringAsync(fileUri, csv, {
     encoding: FileSystem.EncodingType.UTF8,
   });
 
   return true;
 }
 
-export async function exportDatabaseToCsv(): Promise<void> {
+/**
+ * Exportiert die komplette lokale Datenbank als CSV.
+ *
+ * Rückgabewert:
+ * true  = Export erfolgreich
+ * false = Benutzer hat die Speicherort-Auswahl abgebrochen
+ */
+export async function exportDatabaseToCsv(): Promise<boolean> {
   const db = await getDatabase();
 
   const media = await db.getAllAsync<any>(
@@ -290,6 +240,7 @@ export async function exportDatabaseToCsv(): Promise<void> {
 
   const csv = "\uFEFF" + rows.join("\n");
 
+  // Browser-Export
   if (Platform.OS === "web") {
     const blob = new Blob([csv], {
       type: "text/csv;charset=utf-8;",
@@ -299,7 +250,7 @@ export async function exportDatabaseToCsv(): Promise<void> {
     const link = document.createElement("a");
 
     link.href = url;
-    link.download = `${EXPORT_FILE_NAME}.csv`;
+    link.download = "meditrack-export.csv";
 
     document.body.appendChild(link);
     link.click();
@@ -307,72 +258,57 @@ export async function exportDatabaseToCsv(): Promise<void> {
 
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 
-    return;
+    return true;
   }
 
+  // Android: Speicherort über SAF auswählen
   if (Platform.OS === "android") {
-    try {
-      await saveCsvOnAndroid(csv);
-      return;
-    } catch (error) {
-      // Falls SAF fehlschlägt (z. B. auf manchen Geräten/ROMs),
-      // auf das Teilen-Menü ausweichen.
-      console.warn(
-        "Speichern über das Storage Access Framework fehlgeschlagen, " +
-          "weiche auf das Teilen-Menü aus:",
-        error,
-      );
-    }
+    return saveCsvOnAndroid(csv);
   }
 
-  await shareCsvFile(csv);
+  // iOS: Datei über das Teilen-Menü exportieren
+  const fileUri = `${FileSystem.cacheDirectory}meditrack-export.csv`;
+
+  await FileSystem.writeAsStringAsync(fileUri, csv, {
+    encoding: FileSystem.EncodingType.UTF8,
+  });
+
+  if (await Sharing.isAvailableAsync()) {
+    await Sharing.shareAsync(fileUri, {
+      mimeType: "text/csv",
+      dialogTitle: "MediTrack CSV-Export",
+      UTI: "public.comma-separated-values-text",
+    });
+
+    return true;
+  }
+
+  throw new Error(
+    "Teilen von Dateien wird auf diesem Gerät nicht unterstützt.",
+  );
 }
 
 /**
- * Liest eine ausgewählte Datei (content:// oder file://) als Text.
- * Erst über expo-file-system, bei Fehlern über fetch.
+ * Importiert Medien und Medienteile aus einer CSV-Datei.
+ * Franchise-IDs werden anschließend dauerhaft in die SQLite-Warteschlange
+ * geschrieben. Die eigentliche Verarbeitung übernimmt der Hintergrunddienst.
  */
-async function readNativeFileAsText(uri: string): Promise<string> {
-  try {
-    return await FileSystem.readAsStringAsync(uri, {
-      encoding: FileSystem.EncodingType.UTF8,
-    });
-  } catch (primaryError) {
-    try {
-      const response = await fetch(uri);
-      return await response.text();
-    } catch {
-      // Ursprünglichen Fehler weiterreichen, er ist aussagekräftiger.
-      throw primaryError;
-    }
-  }
-}
-
 export async function importDatabaseFromCsv(
   onProgress?: (progress: ImportProgress) => void,
 ): Promise<{
   media: number;
   mediaParts: number;
-  franchisesProcessed: number;
-  franchisesFailed: number;
-  franchisesSkipped: number;
+  franchisesQueued: number;
 }> {
   const emptyResult = {
     media: 0,
     mediaParts: 0,
-    franchisesProcessed: 0,
-    franchisesFailed: 0,
-    franchisesSkipped: 0,
+    franchisesQueued: 0,
   };
 
   const result = await DocumentPicker.getDocumentAsync({
-    // Android meldet CSV-Dateien je nach Gerät mit unterschiedlichen MIME-Types
-    // (z. B. application/vnd.ms-excel oder application/octet-stream).
-    // Die Datei wird danach ohnehin streng validiert.
-    type: "*/*",
-    // Die Cache-Kopie ist unter Android teilweise nicht lesbar
-    // ("Location ... isn't readable"). Daher direkt von der Original-URI lesen.
-    copyToCacheDirectory: false,
+    type: ["text/csv", "text/comma-separated-values", "text/plain"],
+    copyToCacheDirectory: Platform.OS !== "android",
     multiple: false,
   });
 
@@ -389,14 +325,17 @@ export async function importDatabaseFromCsv(
     }
 
     csv = await asset.file.text();
+  } else if (Platform.OS === "android") {
+    csv = await DirectFileReader.readFile(asset.uri);
   } else {
-    csv = await readNativeFileAsText(asset.uri);
+    csv = await FileSystem.readAsStringAsync(asset.uri, {
+      encoding: FileSystem.EncodingType.UTF8,
+    });
   }
 
   csv = csv.replace(/^\uFEFF/, "");
 
-  const delimiter = detectDelimiter(csv);
-  const parsedRows = parseCsv(csv, delimiter);
+  const parsedRows = parseCsv(csv);
 
   if (parsedRows.length < 2) {
     throw new Error("Die CSV-Datei enthält keine Datensätze.");
@@ -404,25 +343,18 @@ export async function importDatabaseFromCsv(
 
   const headers = parsedRows[0].map((header) => header.trim());
 
-  const missingHeaders = CSV_HEADERS.filter(
-    (header) => !headers.includes(header),
-  );
-
-  if (missingHeaders.length > 0) {
-    throw new Error(
-      `Die CSV-Datei besitzt ein ungültiges Format. Fehlende Spalten: ${missingHeaders.join(", ")}.`,
-    );
+  if (
+    headers.length !== CSV_HEADERS.length ||
+    !CSV_HEADERS.every((header, index) => headers[index] === header)
+  ) {
+    throw new Error("Die CSV-Datei besitzt ein ungültiges Format.");
   }
-
-  const columnIndex = new Map<string, number>(
-    headers.map((header, index) => [header, index] as [string, number]),
-  );
 
   const records: CsvRecord[] = parsedRows.slice(1).map((row) => {
     const record: CsvRecord = {};
 
-    CSV_HEADERS.forEach((header) => {
-      record[header] = row[columnIndex.get(header)!] ?? "";
+    CSV_HEADERS.forEach((header, index) => {
+      record[header] = row[index] ?? "";
     });
 
     return record;
@@ -461,9 +393,8 @@ export async function importDatabaseFromCsv(
         continue;
       }
 
-      const insertResult = await withRowContext(record, () =>
-        db.runAsync(
-          `INSERT INTO media (
+      const insertResult = await db.runAsync(
+        `INSERT INTO media (
           external_id,
           source,
           title,
@@ -477,21 +408,20 @@ export async function importDatabaseFromCsv(
           created_at,
           updated_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            externalId,
-            record.source,
-            record.title,
-            record.category,
-            nullableText(record.cover_image),
-            nullableText(record.format),
-            nullableNumber(record.season_year),
-            record.status,
-            requiredNumber(record.progress, "progress"),
-            nullableNumber(record.total_episodes),
-            nullableText(record.created_at),
-            nullableText(record.updated_at),
-          ],
-        ),
+        [
+          externalId,
+          record.source,
+          record.title,
+          record.category,
+          nullableText(record.cover_image),
+          nullableText(record.format),
+          nullableNumber(record.season_year),
+          record.status,
+          requiredNumber(record.progress, "progress"),
+          nullableNumber(record.total_episodes),
+          nullableText(record.created_at),
+          nullableText(record.updated_at),
+        ],
       );
 
       mediaIdMap.set(record.id, insertResult.lastInsertRowId);
@@ -518,9 +448,8 @@ export async function importDatabaseFromCsv(
 
       if (existing) continue;
 
-      await withRowContext(record, () =>
-        db.runAsync(
-          `INSERT INTO media_parts (
+      await db.runAsync(
+        `INSERT INTO media_parts (
           media_id,
           external_id,
           source,
@@ -535,30 +464,28 @@ export async function importDatabaseFromCsv(
           created_at,
           updated_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            localMediaId,
-            externalId,
-            record.source,
-            record.title,
-            nullableText(record.format),
-            record.part_type,
-            nullableNumber(record.season_year),
-            nullableText(record.cover_image),
-            record.status,
-            requiredNumber(record.progress, "progress"),
-            nullableNumber(record.total_episodes),
-            nullableText(record.created_at),
-            nullableText(record.updated_at),
-          ],
-        ),
+        [
+          localMediaId,
+          externalId,
+          record.source,
+          record.title,
+          nullableText(record.format),
+          record.part_type,
+          nullableNumber(record.season_year),
+          nullableText(record.cover_image),
+          record.status,
+          requiredNumber(record.progress, "progress"),
+          nullableNumber(record.total_episodes),
+          nullableText(record.created_at),
+          nullableText(record.updated_at),
+        ],
       );
 
       importedParts++;
     }
   });
 
-  // Nur eindeutige AniList-IDs aus der CSV-Datei berücksichtigen.
-  // Der Cache überspringt Franchises, die bereits vollständig gespeichert sind.
+  // Eindeutige AniList-IDs aus der CSV-Datei sammeln.
   const anilistIds = [
     ...new Set(
       partRecords
@@ -567,47 +494,17 @@ export async function importDatabaseFromCsv(
     ),
   ];
 
-  let franchisesProcessed = 0;
-  let franchisesFailed = 0;
-  let franchisesSkipped = 0;
+  // Franchise-Importe dauerhaft in SQLite vormerken.
+  await addAnimeIdsToFranchiseQueue(anilistIds);
 
   onProgress?.({
     current: 0,
     total: anilistIds.length,
   });
 
-  // Wichtig: Keine parallelen Requests starten.
-  // Bei einem Fehler abbrechen, damit die AniList-API nicht weiter belastet wird.
-  for (let index = 0; index < anilistIds.length; index++) {
-    const animeId = anilistIds[index];
-
-    try {
-      await ensureAnimeFranchiseCached(animeId);
-      franchisesProcessed++;
-
-      onProgress?.({
-        current: index + 1,
-        total: anilistIds.length,
-      });
-    } catch (error) {
-      franchisesFailed++;
-      franchisesSkipped = anilistIds.length - index - 1;
-
-      console.warn(
-        `Franchise für AniList-ID ${animeId} konnte nicht geladen werden. ` +
-          "Weitere Franchise-Abfragen werden abgebrochen:",
-        error,
-      );
-
-      break;
-    }
-  }
-
   return {
     media: importedMedia,
     mediaParts: importedParts,
-    franchisesProcessed,
-    franchisesFailed,
-    franchisesSkipped,
+    franchisesQueued: anilistIds.length,
   };
 }

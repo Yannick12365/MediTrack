@@ -72,12 +72,14 @@ export default function SettingsScreen() {
     try {
       setIsWorking(true);
 
-      await exportDatabaseToCsv();
+      const exported = await exportDatabaseToCsv();
+
+      // Benutzer hat die Speicherort-Auswahl abgebrochen.
+      if (!exported) return;
 
       setFeedback({
         title: "Export erfolgreich",
-        message:
-          "Dein Datenbankexport wurde erstellt. Falls du im Browser bist, sollte der Download gestartet sein.",
+        message: "Dein Datenbankexport wurde erstellt und gespeichert.",
         success: true,
       });
     } catch (error) {
@@ -115,13 +117,12 @@ export default function SettingsScreen() {
       if (
         result.media === 0 &&
         result.mediaParts === 0 &&
-        result.franchisesProcessed === 0 &&
-        result.franchisesFailed === 0
+        result.franchisesQueued === 0
       ) {
         setFeedback({
           title: "Keine neuen Einträge",
           message:
-            "Es wurden keine neuen Medien oder Medienteile importiert. Möglicherweise sind alle Einträge bereits vorhanden.",
+            "Es wurden keine neuen Medien, Medienteile oder Franchise-Aufträge importiert. Möglicherweise sind alle Einträge bereits vorhanden.",
           success: true,
         });
 
@@ -135,27 +136,16 @@ export default function SettingsScreen() {
         "Bereits vorhandene Einträge wurden übersprungen.",
       ];
 
-      if (result.franchisesProcessed > 0) {
+      if (result.franchisesQueued > 0) {
         messages.push(
           "",
-          `${result.franchisesProcessed} AniList-Franchise-Einträge verarbeitet.`,
-        );
-      }
-
-      if (result.franchisesFailed > 0) {
-        messages.push(
-          "",
-          "Die Franchise-Abfragen wurden wegen eines API-Fehlers vorsorglich gestoppt.",
-          `${result.franchisesSkipped} weitere Franchise-Abfragen wurden übersprungen.`,
-          "Du kannst den Import später erneut durchführen, um die fehlenden Daten nachzuladen.",
+          `${result.franchisesQueued} Franchise-Aufträge wurden für die Hintergrundverarbeitung vorgemerkt.`,
+          "Die Franchise-Daten werden anschließend separat verarbeitet.",
         );
       }
 
       setFeedback({
-        title:
-          result.franchisesFailed > 0
-            ? "Import teilweise abgeschlossen"
-            : "Import abgeschlossen",
+        title: "Import abgeschlossen",
         message: messages.join("\n"),
         success: true,
       });
@@ -224,7 +214,7 @@ export default function SettingsScreen() {
 
               <Text className="text-sm text-text-secondary">
                 {importProgress
-                  ? "Franchise-Daten werden verarbeitet ..."
+                  ? "Franchise-Aufträge werden vorgemerkt ..."
                   : "Daten werden verarbeitet ..."}
               </Text>
             </View>
@@ -243,8 +233,7 @@ export default function SettingsScreen() {
                 </View>
 
                 <Text className="text-center text-xs text-text-secondary">
-                  {importProgress.current} von {importProgress.total}{" "}
-                  AniList-Einträgen verarbeitet
+                  {importProgress.total} Franchise-Aufträge vorgemerkt
                 </Text>
               </>
             )}
