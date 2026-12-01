@@ -40,3 +40,10 @@ example
 
 # generated native folders
 /ios
+
+# Android build artifacts in local Expo modules
+modules/*/android/build/
+
+# Android Gradle cache and build files
+**/.gradle/
+**/build/
