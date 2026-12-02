@@ -1,11 +1,13 @@
+import { Platform } from "react-native";
+
 import {
-    getFranchiseImportQueueProgress,
-    getNextPendingFranchiseImport,
-    markFranchiseImportAsCompleted,
-    markFranchiseImportAsFailed,
-    markFranchiseImportAsProcessing,
-    resetProcessingFranchiseImports,
-    type FranchiseImportQueueProgress,
+  getFranchiseImportQueueProgress,
+  getNextPendingFranchiseImport,
+  markFranchiseImportAsCompleted,
+  markFranchiseImportAsFailed,
+  markFranchiseImportAsProcessing,
+  resetProcessingFranchiseImports,
+  type FranchiseImportQueueProgress,
 } from "@/database/franchiseImportQueueRepository";
 
 import { ensureAnimeFranchiseCached } from "./animeFranchiseCache";
@@ -31,6 +33,8 @@ export async function processFranchiseImportQueue(
 
   isRunning = true;
 
+  let backgroundServiceStarted = false;
+
   const notifyProgress = async () => {
     const progress = await getFranchiseImportQueueProgress();
 
@@ -40,15 +44,49 @@ export async function processFranchiseImportQueue(
       console.warn("Fehler beim Aktualisieren des Import-Fortschritts:", error);
     }
 
+    if (backgroundServiceStarted) {
+      try {
+        await backgroundModule?.updateProgress(
+          progress.completed + progress.failed,
+          progress.total,
+        );
+      } catch (error) {
+        console.warn(
+          "Fehler beim Aktualisieren der Hintergrundbenachrichtigung:",
+          error,
+        );
+      }
+    }
+
     return progress;
   };
 
+  let backgroundModule:
+    | typeof import("../../../../modules/meditrack-background/src/MediTrackBackgroundModule").default
+    | null = null;
+
   try {
-    // Aufträge zurücksetzen, die durch einen App-Abbruch
-    // noch den Status "processing" besitzen.
+    // Unterbrochene Aufträge wieder freigeben.
     await resetProcessingFranchiseImports();
 
-    await notifyProgress();
+    const initialProgress = await notifyProgress();
+
+    // Android-Foreground-Service starten.
+    if (Platform.OS === "android" && initialProgress.pending > 0) {
+      const module =
+        await import("../../../../modules/meditrack-background/src/MediTrackBackgroundModule");
+
+      backgroundModule = module.default;
+
+      await backgroundModule.startService(
+        "MediTrack",
+        "Franchise-Import läuft",
+      );
+
+      backgroundServiceStarted = true;
+
+      await notifyProgress();
+    }
 
     while (true) {
       const item = await getNextPendingFranchiseImport();
@@ -83,6 +121,14 @@ export async function processFranchiseImportQueue(
 
     return await notifyProgress();
   } finally {
+    if (backgroundServiceStarted && backgroundModule) {
+      try {
+        await backgroundModule.stopService();
+      } catch (error) {
+        console.warn("Fehler beim Beenden des Hintergrunddienstes:", error);
+      }
+    }
+
     isRunning = false;
   }
 }

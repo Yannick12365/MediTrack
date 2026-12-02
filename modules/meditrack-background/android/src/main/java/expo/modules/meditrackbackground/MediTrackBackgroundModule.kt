@@ -1,3 +1,4 @@
+
 package expo.modules.meditrackbackground
 
 import android.content.Intent
@@ -28,6 +29,8 @@ class MediTrackBackgroundModule : Module() {
       } else {
         context.startService(intent)
       }
+
+      Unit
     }
 
     AsyncFunction("updateProgress") { current: Int, total: Int ->
@@ -44,6 +47,8 @@ class MediTrackBackgroundModule : Module() {
       }
 
       context.startService(intent)
+
+      Unit
     }
 
     AsyncFunction("stopService") {
@@ -58,6 +63,8 @@ class MediTrackBackgroundModule : Module() {
       }
 
       context.startService(intent)
+
+      Unit
     }
   }
 }

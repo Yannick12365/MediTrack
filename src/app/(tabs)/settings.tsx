@@ -3,6 +3,7 @@ import SectionHeader from "@/components/layout/SectionHeader";
 import AppIcon from "@/components/ui/AppIcon";
 import type { IconName } from "@/constants/icons";
 import { exportDatabaseToCsv, importDatabaseFromCsv } from "@/database/csv";
+import { processFranchiseImportQueue } from "@/features/anime/services/franchiseImportQueueWorker";
 import { colors } from "@/theme";
 import { useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
@@ -26,6 +27,7 @@ type SettingsItemProps = {
 type ImportProgress = {
   current: number;
   total: number;
+  stage: "queueing" | "processing";
 };
 
 function SettingsItem({
@@ -74,7 +76,6 @@ export default function SettingsScreen() {
 
       const exported = await exportDatabaseToCsv();
 
-      // Benutzer hat die Speicherort-Auswahl abgebrochen.
       if (!exported) return;
 
       setFeedback({
@@ -104,10 +105,32 @@ export default function SettingsScreen() {
       setImportProgress(null);
 
       const result = await importDatabaseFromCsv((progress) => {
-        setImportProgress(progress);
+        setImportProgress({
+          ...progress,
+          stage: "queueing",
+        });
       });
 
-      // Bibliotheksdaten und Franchise-Ansicht aktualisieren.
+      let queueProgress = null;
+
+      if (result.franchisesQueued > 0) {
+        setImportProgress({
+          current: 0,
+          total: result.franchisesQueued,
+          stage: "processing",
+        });
+
+        queueProgress = await processFranchiseImportQueue({
+          onProgress: (progress) => {
+            setImportProgress({
+              current: progress.completed + progress.failed,
+              total: progress.total,
+              stage: "processing",
+            });
+          },
+        });
+      }
+
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["library-media"] }),
         queryClient.invalidateQueries({ queryKey: ["anime-media-parts"] }),
@@ -136,12 +159,17 @@ export default function SettingsScreen() {
         "Bereits vorhandene Einträge wurden übersprungen.",
       ];
 
-      if (result.franchisesQueued > 0) {
+      if (queueProgress) {
         messages.push(
           "",
-          `${result.franchisesQueued} Franchise-Aufträge wurden für die Hintergrundverarbeitung vorgemerkt.`,
-          "Die Franchise-Daten werden anschließend separat verarbeitet.",
+          `${queueProgress.completed} Franchise-Aufträge erfolgreich verarbeitet.`,
         );
+
+        if (queueProgress.failed > 0) {
+          messages.push(
+            `${queueProgress.failed} Franchise-Aufträge konnten nicht verarbeitet werden.`,
+          );
+        }
       }
 
       setFeedback({
@@ -213,9 +241,11 @@ export default function SettingsScreen() {
               <ActivityIndicator size="small" color={colors.primary} />
 
               <Text className="text-sm text-text-secondary">
-                {importProgress
-                  ? "Franchise-Aufträge werden vorgemerkt ..."
-                  : "Daten werden verarbeitet ..."}
+                {importProgress?.stage === "processing"
+                  ? "Franchise-Daten werden verarbeitet ..."
+                  : importProgress
+                    ? "Franchise-Aufträge werden vorgemerkt ..."
+                    : "Daten werden verarbeitet ..."}
               </Text>
             </View>
 
@@ -225,15 +255,16 @@ export default function SettingsScreen() {
                   <View
                     className="h-full rounded-full bg-primary"
                     style={{
-                      width: `${
-                        (importProgress.current / importProgress.total) * 100
-                      }%`,
+                      width: `${Math.min(
+                        100,
+                        (importProgress.current / importProgress.total) * 100,
+                      )}%`,
                     }}
                   />
                 </View>
 
                 <Text className="text-center text-xs text-text-secondary">
-                  {importProgress.total} Franchise-Aufträge vorgemerkt
+                  {importProgress.current} von {importProgress.total}
                 </Text>
               </>
             )}
