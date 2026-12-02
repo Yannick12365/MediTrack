@@ -1,20 +1,10 @@
 import { NativeModule, requireNativeModule } from "expo";
 
-export interface BackgroundImportOptions {
-  title: string;
-  message: string;
-}
-
-export interface BackgroundImportProgress {
-  current: number;
-  total: number;
-}
-
 export interface MediTrackBackgroundModuleType {
   [eventName: string]: (...args: any[]) => void;
 
-  startService(options: BackgroundImportOptions): Promise<void>;
-  updateProgress(progress: BackgroundImportProgress): Promise<void>;
+  startService(title: string, message: string): Promise<void>;
+  updateProgress(current: number, total: number): Promise<void>;
   stopService(): Promise<void>;
 }
 

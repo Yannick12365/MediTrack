@@ -47,3 +47,7 @@ modules/*/android/build/
 # Android Gradle cache and build files
 **/.gradle/
 **/build/
+
+# Gradle file hash cache
+**/fileHashes.bin
+**/fileHashes.lock
