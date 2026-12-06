@@ -1,7 +1,12 @@
 name: MediTrack APK Build
 
 on:
+  # Jeder Push auf einen Branch löst einen vollständigen Android-Release-Build aus.
   push:
+    branches:
+      - "**"
+  # Pull Requests gegen main werden ebenfalls vor dem Merge geprüft.
+  pull_request:
     branches:
       - main
   workflow_dispatch:
