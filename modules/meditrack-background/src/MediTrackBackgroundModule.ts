@@ -5,6 +5,11 @@ export interface MediTrackBackgroundModuleType {
 
   startService(title: string, message: string): Promise<void>;
   updateProgress(current: number, total: number): Promise<void>;
+  completeService(
+    completed: number,
+    failed: number,
+    total: number,
+  ): Promise<void>;
   stopService(): Promise<void>;
 }
 

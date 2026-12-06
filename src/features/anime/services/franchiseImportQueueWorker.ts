@@ -34,6 +34,11 @@ export async function processFranchiseImportQueue(
   isRunning = true;
 
   let backgroundServiceStarted = false;
+  let backgroundServiceCompleted = false;
+
+  let backgroundModule:
+    | typeof import("../../../../modules/meditrack-background/src/MediTrackBackgroundModule").default
+    | null = null;
 
   const notifyProgress = async () => {
     const progress = await getFranchiseImportQueueProgress();
@@ -60,10 +65,6 @@ export async function processFranchiseImportQueue(
 
     return progress;
   };
-
-  let backgroundModule:
-    | typeof import("../../../../modules/meditrack-background/src/MediTrackBackgroundModule").default
-    | null = null;
 
   try {
     // Unterbrochene Aufträge wieder freigeben.
@@ -119,9 +120,33 @@ export async function processFranchiseImportQueue(
       await notifyProgress();
     }
 
-    return await notifyProgress();
-  } finally {
+    const finalProgress = await notifyProgress();
+
+    // Abschlussbenachrichtigung anzeigen.
     if (backgroundServiceStarted && backgroundModule) {
+      try {
+        await backgroundModule.completeService(
+          finalProgress.completed,
+          finalProgress.failed,
+          finalProgress.total,
+        );
+
+        backgroundServiceCompleted = true;
+      } catch (error) {
+        console.warn(
+          "Fehler beim Anzeigen der Abschlussbenachrichtigung:",
+          error,
+        );
+      }
+    }
+
+    return finalProgress;
+  } finally {
+    if (
+      backgroundServiceStarted &&
+      backgroundModule &&
+      !backgroundServiceCompleted
+    ) {
       try {
         await backgroundModule.stopService();
       } catch (error) {

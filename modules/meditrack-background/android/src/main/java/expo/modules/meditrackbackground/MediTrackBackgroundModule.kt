@@ -51,6 +51,29 @@ class MediTrackBackgroundModule : Module() {
       Unit
     }
 
+    AsyncFunction("completeService") {
+      completed: Int,
+      failed: Int,
+      total: Int ->
+
+      val context = appContext.reactContext
+        ?: throw Exception("Android-Kontext nicht verfügbar")
+
+      val intent = Intent(
+        context,
+        MediTrackBackgroundService::class.java
+      ).apply {
+        action = MediTrackBackgroundService.ACTION_COMPLETE
+        putExtra(MediTrackBackgroundService.EXTRA_COMPLETED, completed)
+        putExtra(MediTrackBackgroundService.EXTRA_FAILED, failed)
+        putExtra(MediTrackBackgroundService.EXTRA_TOTAL, total)
+      }
+
+      context.startService(intent)
+
+      Unit
+    }
+
     AsyncFunction("stopService") {
       val context = appContext.reactContext
         ?: throw Exception("Android-Kontext nicht verfügbar")
