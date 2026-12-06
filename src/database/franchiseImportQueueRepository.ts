@@ -57,7 +57,7 @@ export async function addAnimeIdsToFranchiseQueue(
              last_error = CASE WHEN status = 'failed' THEN NULL ELSE last_error END,
              updated_at = CURRENT_TIMESTAMP
          WHERE anilist_id = ?
-           AND (status = 'failed' OR (status = 'pending' AND batch_id IS NULL))`,
+           AND status IN ('pending', 'failed')`,
         batchId,
         animeId,
       );

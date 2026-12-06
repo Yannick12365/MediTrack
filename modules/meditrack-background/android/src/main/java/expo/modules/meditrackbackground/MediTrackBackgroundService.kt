@@ -88,8 +88,10 @@ class MediTrackBackgroundService : Service() {
     }
 
     // Ein aus der Übersicht gewischtes Activity beendet diesen Service nicht.
-    // START_STICKY erlaubt Android, den Service nach einem Prozessabbruch neu zu erstellen.
-    return START_STICKY
+    // Die Queue bleibt in SQLite erhalten und wird beim nächsten App-Start fortgesetzt.
+    // Der Service führt selbst keine JavaScript-Aufträge aus und wird daher nicht
+    // ohne aktiven Worker als vermeintlich laufende Verarbeitung neu gestartet.
+    return START_NOT_STICKY
   }
 
   private fun startForegroundCompat(notification: Notification) {
