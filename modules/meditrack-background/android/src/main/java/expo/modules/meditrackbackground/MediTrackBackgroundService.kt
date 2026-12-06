@@ -1,3 +1,4 @@
+
 package expo.modules.meditrackbackground
 
 import android.app.Notification
@@ -47,10 +48,22 @@ class MediTrackBackgroundService : Service() {
         val current = intent.getIntExtra(EXTRA_CURRENT, 0)
         val total = intent.getIntExtra(EXTRA_TOTAL, 0)
 
+        val safeCurrent = if (total > 0) {
+          current.coerceIn(0, total)
+        } else {
+          0
+        }
+
+        val percentage = if (total > 0) {
+          (safeCurrent * 100) / total
+        } else {
+          0
+        }
+
         val notification = buildNotification(
-          "MediTrack",
-          "Import: $current von $total",
-          current,
+          "MediTrack – Franchise-Import",
+          "$safeCurrent von $total Franchises · $percentage %",
+          safeCurrent,
           total
         )
 
@@ -100,7 +113,10 @@ class MediTrackBackgroundService : Service() {
       .setOnlyAlertOnce(true)
 
     if (total > 0) {
-      builder.setProgress(total, current.coerceIn(0, total), false)
+      val safeCurrent = current.coerceIn(0, total)
+      val percentage = (safeCurrent * 100) / total
+
+      builder.setProgress(100, percentage, false)
     }
 
     return builder.build()
