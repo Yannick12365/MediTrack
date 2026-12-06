@@ -17,16 +17,28 @@ interface ProcessQueueOptions {
   onProgress?: (progress: FranchiseImportQueueProgress) => void;
 }
 
-let isRunning = false;
+let activeRun: Promise<FranchiseImportQueueProgress> | null = null;
 
-export async function processFranchiseImportQueue(
+export function processFranchiseImportQueue(
   options: ProcessQueueOptions = {},
 ): Promise<FranchiseImportQueueProgress> {
-  if (isRunning) {
-    return getFranchiseImportQueueProgress(options.batchId);
+  if (activeRun) {
+    return activeRun.then(() => processFranchiseImportQueue(options));
   }
 
-  isRunning = true;
+  const run = runFranchiseImportQueue(options);
+  activeRun = run;
+
+  return run.finally(() => {
+    if (activeRun === run) {
+      activeRun = null;
+    }
+  });
+}
+
+async function runFranchiseImportQueue(
+  options: ProcessQueueOptions,
+): Promise<FranchiseImportQueueProgress> {
   let backgroundServiceStarted = false;
   let backgroundServiceCompleted = false;
   let backgroundModule:
@@ -126,6 +138,5 @@ export async function processFranchiseImportQueue(
         console.warn("Fehler beim Beenden des Hintergrunddienstes:", error);
       }
     }
-    isRunning = false;
   }
 }
