@@ -220,7 +220,6 @@ export default function SettingsScreen() {
       });
     } finally {
       setIsWorking(false);
-      setImportProgress(null);
     }
   }
 
