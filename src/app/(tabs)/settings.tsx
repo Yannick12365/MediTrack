@@ -123,8 +123,6 @@ export default function SettingsScreen() {
         queryClient.invalidateQueries({ queryKey: ["library-franchises"] }),
       ]);
 
-      let queueProgress = null;
-
       if (result.franchisesQueued > 0) {
         setImportProgress({
           current: 0,
@@ -132,7 +130,9 @@ export default function SettingsScreen() {
           stage: "processing",
         });
 
-        queueProgress = await processFranchiseImportQueue({
+        // Die CSV-Daten sind bereits gespeichert und die Liste ist verfügbar.
+        // Die Franchise-Aufträge laufen unabhängig von diesem Settings-Screen weiter.
+        void processFranchiseImportQueue({
           batchId: result.franchiseBatchId,
           onProgress: (progress) => {
             setImportProgress({
@@ -141,7 +141,34 @@ export default function SettingsScreen() {
               stage: "processing",
             });
           },
-        });
+        })
+          .then(async (progress) => {
+            await Promise.all([
+              queryClient.invalidateQueries({ queryKey: ["library-media"] }),
+              queryClient.invalidateQueries({ queryKey: ["anime-media-parts"] }),
+              queryClient.invalidateQueries({ queryKey: ["library-franchises"] }),
+            ]);
+
+            setImportProgress(null);
+            if (progress.failed > 0) {
+              setFeedback({
+                title: "Franchise-Verarbeitung abgeschlossen",
+                message: `${progress.completed} erfolgreich verarbeitet. ${progress.failed} fehlgeschlagen.`,
+                success: false,
+              });
+            }
+          })
+          .catch((error: unknown) => {
+            setImportProgress(null);
+            setFeedback({
+              title: "Franchise-Verarbeitung unterbrochen",
+              message:
+                error instanceof Error
+                  ? error.message
+                  : "Die Franchise-Verarbeitung konnte nicht fortgesetzt werden. Offene Aufträge bleiben gespeichert.",
+              success: false,
+            });
+          });
       }
 
       if (
@@ -162,25 +189,23 @@ export default function SettingsScreen() {
       const messages = [
         `${result.media} Medien importiert.`,
         `${result.mediaParts} Medienteile importiert.`,
-        "",
-        "Bereits vorhandene Einträge wurden übersprungen.",
       ];
 
-      if (queueProgress) {
+      if (result.franchisesQueued > 0) {
         messages.push(
           "",
-          `${queueProgress.completed} Franchise-Aufträge erfolgreich verarbeitet.`,
+          `${result.franchisesQueued} Franchise-Aufträge werden jetzt im Hintergrund verarbeitet.`,
+          "Deine persönliche Anime-Liste ist bereits verfügbar und MediTrack kann weiter verwendet werden.",
         );
-
-        if (queueProgress.failed > 0) {
-          messages.push(
-            `${queueProgress.failed} Franchise-Aufträge konnten nicht verarbeitet werden.`,
-          );
-        }
       }
 
+      messages.push(
+        "",
+        "Bereits vorhandene Einträge wurden übersprungen.",
+      );
+
       setFeedback({
-        title: "Import abgeschlossen",
+        title: "CSV-Import abgeschlossen",
         message: messages.join("\n"),
         success: true,
       });
@@ -242,14 +267,14 @@ export default function SettingsScreen() {
           />
         </View>
 
-        {isWorking && (
+        {(isWorking || importProgress !== null) && (
           <View className="gap-3 rounded-xl border border-border bg-surface p-4">
             <View className="flex-row items-center justify-center gap-3">
               <ActivityIndicator size="small" color={colors.primary} />
 
               <Text className="text-sm text-text-secondary">
                 {importProgress
-                  ? "CSV-Import abgeschlossen. Deine Anime-Liste ist verfügbar; Franchise-Daten werden im Hintergrund geladen."
+                  ? "Deine Anime-Liste ist verfügbar. Franchise-Daten werden im Hintergrund geladen."
                   : "CSV-Datei wird importiert ..."}
               </Text>
             </View>
