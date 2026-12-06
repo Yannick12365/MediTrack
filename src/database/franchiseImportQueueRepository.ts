@@ -12,6 +12,7 @@ export interface FranchiseImportQueueItem {
   status: FranchiseImportStatus;
   attempts: number;
   last_error: string | null;
+  batch_id: string | null;
 }
 
 export interface FranchiseImportQueueProgress {
@@ -22,95 +23,105 @@ export interface FranchiseImportQueueProgress {
   failed: number;
 }
 
-/**
- * Fügt AniList-IDs zur Import-Warteschlange hinzu.
- * Bereits vorhandene IDs werden nicht doppelt eingefügt.
- */
+export interface FranchiseImportBatch {
+  batchId: string;
+  total: number;
+}
+
+function createBatchId(): string {
+  return `franchise-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 export async function addAnimeIdsToFranchiseQueue(
   animeIds: number[],
-): Promise<void> {
+): Promise<FranchiseImportBatch> {
   const database = await getDatabase();
-
   const uniqueIds = [...new Set(animeIds)].filter(
     (id) => Number.isInteger(id) && id > 0,
   );
+  const batchId = createBatchId();
 
   await database.withTransactionAsync(async () => {
     for (const animeId of uniqueIds) {
       await database.runAsync(
-        `INSERT OR IGNORE INTO franchise_import_queue (anilist_id)
-         VALUES (?)`,
+        `INSERT OR IGNORE INTO franchise_import_queue (anilist_id, batch_id)
+         VALUES (?, ?)`,
+        animeId,
+        batchId,
+      );
+
+      await database.runAsync(
+        `UPDATE franchise_import_queue
+         SET batch_id = ?,
+             status = CASE WHEN status = 'failed' THEN 'pending' ELSE status END,
+             last_error = CASE WHEN status = 'failed' THEN NULL ELSE last_error END,
+             updated_at = CURRENT_TIMESTAMP
+         WHERE anilist_id = ?
+           AND (status = 'failed' OR (status = 'pending' AND batch_id IS NULL))`,
+        batchId,
         animeId,
       );
     }
   });
+
+  const count = await database.getFirstAsync<{ total: number }>(
+    "SELECT COUNT(*) AS total FROM franchise_import_queue WHERE batch_id = ?",
+    batchId,
+  );
+
+  return { batchId, total: count?.total ?? 0 };
 }
 
-/**
- * Holt den nächsten offenen Eintrag aus der Warteschlange.
- */
-export async function getNextPendingFranchiseImport(): Promise<FranchiseImportQueueItem | null> {
+export async function getNextPendingFranchiseImport(
+  batchId?: string,
+): Promise<FranchiseImportQueueItem | null> {
   const database = await getDatabase();
+
+  if (batchId) {
+    return database.getFirstAsync<FranchiseImportQueueItem>(
+      `SELECT * FROM franchise_import_queue
+       WHERE status = 'pending' AND batch_id = ?
+       ORDER BY id ASC LIMIT 1`,
+      batchId,
+    );
+  }
 
   return database.getFirstAsync<FranchiseImportQueueItem>(
-    `SELECT *
-     FROM franchise_import_queue
-     WHERE status = 'pending'
-     ORDER BY id ASC
-     LIMIT 1`,
+    `SELECT * FROM franchise_import_queue
+     WHERE status = 'pending' ORDER BY id ASC LIMIT 1`,
   );
 }
 
-/**
- * Markiert einen Eintrag als in Bearbeitung.
- */
-export async function markFranchiseImportAsProcessing(
-  id: number,
-): Promise<void> {
+export async function markFranchiseImportAsProcessing(id: number): Promise<void> {
   const database = await getDatabase();
-
   await database.runAsync(
     `UPDATE franchise_import_queue
-     SET status = 'processing',
-         attempts = attempts + 1,
-         last_error = NULL,
+     SET status = 'processing', attempts = attempts + 1,
+         last_error = NULL, updated_at = CURRENT_TIMESTAMP
+     WHERE id = ?`,
+    id,
+  );
+}
+
+export async function markFranchiseImportAsCompleted(id: number): Promise<void> {
+  const database = await getDatabase();
+  await database.runAsync(
+    `UPDATE franchise_import_queue
+     SET status = 'completed', last_error = NULL,
          updated_at = CURRENT_TIMESTAMP
      WHERE id = ?`,
     id,
   );
 }
 
-/**
- * Markiert einen Eintrag als erfolgreich verarbeitet.
- */
-export async function markFranchiseImportAsCompleted(
-  id: number,
-): Promise<void> {
-  const database = await getDatabase();
-
-  await database.runAsync(
-    `UPDATE franchise_import_queue
-     SET status = 'completed',
-         last_error = NULL,
-         updated_at = CURRENT_TIMESTAMP
-     WHERE id = ?`,
-    id,
-  );
-}
-
-/**
- * Markiert einen fehlgeschlagenen Eintrag.
- */
 export async function markFranchiseImportAsFailed(
   id: number,
   error: string,
 ): Promise<void> {
   const database = await getDatabase();
-
   await database.runAsync(
     `UPDATE franchise_import_queue
-     SET status = 'failed',
-         last_error = ?,
+     SET status = 'failed', last_error = ?,
          updated_at = CURRENT_TIMESTAMP
      WHERE id = ?`,
     error,
@@ -118,41 +129,43 @@ export async function markFranchiseImportAsFailed(
   );
 }
 
-/**
- * Setzt unterbrochene Einträge zurück.
- * Wird später beim Start des Hintergrunddienstes benötigt.
- */
-export async function resetProcessingFranchiseImports(): Promise<void> {
+export async function resetProcessingFranchiseImports(
+  batchId?: string,
+): Promise<void> {
   const database = await getDatabase();
+
+  if (batchId) {
+    await database.runAsync(
+      `UPDATE franchise_import_queue
+       SET status = 'pending', updated_at = CURRENT_TIMESTAMP
+       WHERE status = 'processing' AND batch_id = ?`,
+      batchId,
+    );
+    return;
+  }
 
   await database.runAsync(
     `UPDATE franchise_import_queue
-     SET status = 'pending',
-         updated_at = CURRENT_TIMESTAMP
+     SET status = 'pending', updated_at = CURRENT_TIMESTAMP
      WHERE status = 'processing'`,
   );
 }
 
-/**
- * Liefert den aktuellen Gesamtfortschritt der Warteschlange.
- */
-export async function getFranchiseImportQueueProgress(): Promise<FranchiseImportQueueProgress> {
+export async function getFranchiseImportQueueProgress(
+  batchId?: string,
+): Promise<FranchiseImportQueueProgress> {
   const database = await getDatabase();
+  const whereClause = batchId ? "WHERE batch_id = ?" : "";
 
-  const result = await database.getFirstAsync<{
-    total: number;
-    pending: number;
-    processing: number;
-    completed: number;
-    failed: number;
-  }>(
+  const result = await database.getFirstAsync<FranchiseImportQueueProgress>(
     `SELECT
        COUNT(*) AS total,
-       SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending,
-       SUM(CASE WHEN status = 'processing' THEN 1 ELSE 0 END) AS processing,
-       SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS completed,
-       SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed
-     FROM franchise_import_queue`,
+       COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0) AS pending,
+       COALESCE(SUM(CASE WHEN status = 'processing' THEN 1 ELSE 0 END), 0) AS processing,
+       COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0) AS completed,
+       COALESCE(SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END), 0) AS failed
+     FROM franchise_import_queue ${whereClause}`,
+    ...(batchId ? [batchId] : []),
   );
 
   return {

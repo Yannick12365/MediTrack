@@ -9,6 +9,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Modal, Pressable, Text, View } from "react-native";
+import { requestBackgroundImportNotificationPermission } from "@/features/anime/services/backgroundImportPermissions";
 
 type Feedback = {
   title: string;
@@ -27,7 +28,7 @@ type SettingsItemProps = {
 type ImportProgress = {
   current: number;
   total: number;
-  stage: "queueing" | "processing";
+  stage: "processing";
 };
 
 function SettingsItem({
@@ -101,15 +102,26 @@ export default function SettingsScreen() {
     if (isWorking) return;
 
     try {
+      const permissionGranted = await requestBackgroundImportNotificationPermission();
+      if (!permissionGranted) {
+        setFeedback({
+          title: "Benachrichtigungen nicht erlaubt",
+          message: "Der Hintergrund-Import wurde nicht gestartet. Erlaube MediTrack Benachrichtigungen, damit du den Fortschritt der Franchise-Verarbeitung sehen kannst.",
+          success: false,
+        });
+        return;
+      }
+
       setIsWorking(true);
       setImportProgress(null);
 
-      const result = await importDatabaseFromCsv((progress) => {
-        setImportProgress({
-          ...progress,
-          stage: "queueing",
-        });
-      });
+      const result = await importDatabaseFromCsv();
+
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["library-media"] }),
+        queryClient.invalidateQueries({ queryKey: ["anime-media-parts"] }),
+        queryClient.invalidateQueries({ queryKey: ["library-franchises"] }),
+      ]);
 
       let queueProgress = null;
 
@@ -121,6 +133,7 @@ export default function SettingsScreen() {
         });
 
         queueProgress = await processFranchiseImportQueue({
+          batchId: result.franchiseBatchId,
           onProgress: (progress) => {
             setImportProgress({
               current: progress.completed + progress.failed,
@@ -130,12 +143,6 @@ export default function SettingsScreen() {
           },
         });
       }
-
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["library-media"] }),
-        queryClient.invalidateQueries({ queryKey: ["anime-media-parts"] }),
-        queryClient.invalidateQueries({ queryKey: ["library-franchises"] }),
-      ]);
 
       if (
         result.media === 0 &&
@@ -241,11 +248,9 @@ export default function SettingsScreen() {
               <ActivityIndicator size="small" color={colors.primary} />
 
               <Text className="text-sm text-text-secondary">
-                {importProgress?.stage === "processing"
-                  ? "Franchise-Daten werden verarbeitet ..."
-                  : importProgress
-                    ? "Franchise-Aufträge werden vorgemerkt ..."
-                    : "Daten werden verarbeitet ..."}
+                {importProgress
+                  ? "CSV-Import abgeschlossen. Deine Anime-Liste ist verfügbar; Franchise-Daten werden im Hintergrund geladen."
+                  : "CSV-Datei wird importiert ..."}
               </Text>
             </View>
 

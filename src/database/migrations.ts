@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 
-const DATABASE_VERSION = 6;
+const DATABASE_VERSION = 7;
 
 export async function initializeDatabase(
   database: SQLiteDatabase,
@@ -150,6 +150,14 @@ export async function initializeDatabase(
 
         CREATE INDEX IF NOT EXISTS idx_franchise_import_queue_status
           ON franchise_import_queue(status);
+      `);
+    }
+
+    if (currentVersion < 7) {
+      await database.execAsync(`
+        ALTER TABLE franchise_import_queue ADD COLUMN batch_id TEXT;
+        CREATE INDEX IF NOT EXISTS idx_franchise_import_queue_batch_status
+          ON franchise_import_queue(batch_id, status);
       `);
     }
 

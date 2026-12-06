@@ -299,11 +299,13 @@ export async function importDatabaseFromCsv(
   media: number;
   mediaParts: number;
   franchisesQueued: number;
+  franchiseBatchId: string;
 }> {
   const emptyResult = {
     media: 0,
     mediaParts: 0,
     franchisesQueued: 0,
+    franchiseBatchId: "",
   };
 
   const result = await DocumentPicker.getDocumentAsync({
@@ -495,7 +497,7 @@ export async function importDatabaseFromCsv(
   ];
 
   // Franchise-Importe dauerhaft in SQLite vormerken.
-  await addAnimeIdsToFranchiseQueue(anilistIds);
+  const franchiseBatch = await addAnimeIdsToFranchiseQueue(anilistIds);
 
   onProgress?.({
     current: 0,
@@ -505,6 +507,7 @@ export async function importDatabaseFromCsv(
   return {
     media: importedMedia,
     mediaParts: importedParts,
-    franchisesQueued: anilistIds.length,
+    franchisesQueued: franchiseBatch.total,
+    franchiseBatchId: franchiseBatch.batchId,
   };
 }
