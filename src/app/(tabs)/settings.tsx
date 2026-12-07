@@ -128,7 +128,7 @@ export default function SettingsScreen() {
           `${result.mediaParts} Medienteile importiert.`,
           "",
           "Bereits vorhandene Einträge wurden übersprungen.",
-        ].join("\\n"),
+        ].join("\n"),
         success: true,
       });
     } catch (error) {
