@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 
@@ -9,6 +10,7 @@ import AnimeGenres from "@/features/anime/components/detail/AnimeGenres";
 import AnimeHero from "@/features/anime/components/detail/AnimeHero";
 
 import { useAnimeFranchise } from "@/features/anime/hooks/useAnimeFranchise";
+import { getSavedAnimeIdsForFranchise } from "@/database/animeFranchiseRepository";
 
 import { colors } from "@/theme";
 
@@ -19,10 +21,27 @@ export default function AnimeDetailScreen() {
   }>();
 
   const isSingleMode = mode === "single";
+  const isLibraryMode = mode === "library";
 
   const animeId = Number(id);
 
   const { data, isLoading, isError, refetch } = useAnimeFranchise(animeId);
+
+  const franchiseAnimeIds = data
+    ? [
+        data.franchise.main.id,
+        ...data.franchise.seasons.map((entry) => entry.id),
+        ...data.franchise.movies.map((entry) => entry.id),
+        ...data.franchise.specials.map((entry) => entry.id),
+        ...data.franchise.other.map((entry) => entry.id),
+      ]
+    : [];
+
+  const { data: savedAnimeIds, isLoading: isLoadingSavedIds } = useQuery({
+    queryKey: ["franchise-saved-anime", animeId, franchiseAnimeIds],
+    queryFn: () => getSavedAnimeIdsForFranchise(franchiseAnimeIds),
+    enabled: isLibraryMode && !!data,
+  });
 
   if (isLoading || (isLibraryMode && isLoadingSavedIds)) {
     return (
@@ -71,6 +90,20 @@ export default function AnimeDetailScreen() {
   }
 
   const { anime, franchise } = data;
+  const savedIdSet = new Set(savedAnimeIds ?? []);
+  const visibleMainAndSeasons = [
+    ...(isLibraryMode && !savedIdSet.has(franchise.main.id) ? [] : [franchise.main]),
+    ...franchise.seasons.filter((entry) => !isLibraryMode || savedIdSet.has(entry.id)),
+  ];
+  const visibleMovies = franchise.movies.filter(
+    (entry) => !isLibraryMode || savedIdSet.has(entry.id),
+  );
+  const visibleSpecials = franchise.specials.filter(
+    (entry) => !isLibraryMode || savedIdSet.has(entry.id),
+  );
+  const visibleOther = franchise.other.filter(
+    (entry) => !isLibraryMode || savedIdSet.has(entry.id),
+  );
 
   const selectedEntry = [
     franchise.main,
@@ -131,25 +164,25 @@ export default function AnimeDetailScreen() {
 
             <AnimeContentSection
               title="Staffeln"
-              entries={[franchise.main, ...franchise.seasons]}
+              entries={visibleMainAndSeasons}
               anime={animeData}
             />
 
             <AnimeContentSection
               title="Filme"
-              entries={franchise.movies}
+              entries={visibleMovies}
               anime={animeData}
             />
 
             <AnimeContentSection
               title="Specials"
-              entries={franchise.specials}
+              entries={visibleSpecials}
               anime={animeData}
             />
 
             <AnimeContentSection
               title="Weitere Inhalte"
-              entries={franchise.other}
+              entries={visibleOther}
               anime={animeData}
             />
           </View>
