@@ -1,4 +1,3 @@
-
 package expo.modules.meditrackbackground
 
 import android.content.Intent
@@ -37,16 +36,14 @@ class MediTrackBackgroundModule : Module() {
       val context = appContext.reactContext
         ?: throw Exception("Android-Kontext nicht verfügbar")
 
-      val intent = Intent(
+      // Kein erneutes startService() aus dem Hintergrund heraus:
+      // Das direkte NotificationManager-Update umgeht Androids Einschränkungen
+      // für Starts von Hintergrunddiensten.
+      MediTrackBackgroundService.updateProgressNotification(
         context,
-        MediTrackBackgroundService::class.java
-      ).apply {
-        action = MediTrackBackgroundService.ACTION_UPDATE
-        putExtra(MediTrackBackgroundService.EXTRA_CURRENT, current)
-        putExtra(MediTrackBackgroundService.EXTRA_TOTAL, total)
-      }
-
-      context.startService(intent)
+        current,
+        total
+      )
 
       Unit
     }
