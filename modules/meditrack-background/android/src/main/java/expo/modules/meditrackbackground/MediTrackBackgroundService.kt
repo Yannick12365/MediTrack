@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -24,6 +25,65 @@ class MediTrackBackgroundService : Service() {
     const val EXTRA_TOTAL = "total"
     const val EXTRA_COMPLETED = "completed"
     const val EXTRA_FAILED = "failed"
+
+    /**
+     * Aktualisiert die bestehende Foreground-Service-Benachrichtigung direkt.
+     * NotificationManager.notify() benötigt keinen erneuten Service-Start und
+     * funktioniert deshalb auch, wenn die Activity bereits im Hintergrund ist.
+     */
+    fun updateProgressNotification(
+      context: Context,
+      current: Int,
+      total: Int
+    ) {
+      val safeTotal = total.coerceAtLeast(0)
+      val safeCurrent = if (safeTotal > 0) current.coerceIn(0, safeTotal) else 0
+      val percentage = if (safeTotal > 0) safeCurrent * 100 / safeTotal else 0
+      val message =
+        "CSV-Import abgeschlossen. Deine Liste ist verfügbar. " +
+        "$safeCurrent von $safeTotal Franchise-Aufträgen verarbeitet · $percentage %"
+
+      val notification = createProgressNotification(
+        context,
+        "MediTrack – Franchise-Daten werden geladen",
+        message,
+        safeCurrent,
+        safeTotal
+      )
+
+      context.getSystemService(NotificationManager::class.java)
+        .notify(NOTIFICATION_ID, notification)
+    }
+
+    private fun createProgressNotification(
+      context: Context,
+      title: String,
+      message: String,
+      current: Int = 0,
+      total: Int = 0
+    ): Notification {
+      val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        Notification.Builder(context, CHANNEL_ID)
+      } else {
+        @Suppress("DEPRECATION")
+        Notification.Builder(context)
+      }
+
+      builder
+        .setContentTitle(title)
+        .setContentText(message)
+        .setStyle(Notification.BigTextStyle().bigText(message))
+        .setSmallIcon(android.R.drawable.stat_sys_download)
+        .setOngoing(true)
+        .setOnlyAlertOnce(true)
+
+      if (total > 0) {
+        val percentage = current.coerceIn(0, total) * 100 / total
+        builder.setProgress(100, percentage, false)
+      }
+
+      return builder.build()
+    }
   }
 
   override fun onCreate() {
@@ -38,25 +98,14 @@ class MediTrackBackgroundService : Service() {
           ?: "MediTrack – Franchise-Daten werden geladen"
         val message = intent.getStringExtra(EXTRA_MESSAGE)
           ?: "Deine persönliche Anime-Liste ist bereits verfügbar."
-        startForegroundCompat(buildProgressNotification(title, message))
+        startForegroundCompat(
+          createProgressNotification(this, title, message)
+        )
       }
       ACTION_UPDATE -> {
         val current = intent.getIntExtra(EXTRA_CURRENT, 0)
         val total = intent.getIntExtra(EXTRA_TOTAL, 0)
-        val safeCurrent = if (total > 0) current.coerceIn(0, total) else 0
-        val percentage = if (total > 0) safeCurrent * 100 / total else 0
-        val message =
-          "CSV-Import abgeschlossen. Deine Liste ist verfügbar. " +
-          "$safeCurrent von $total Franchise-Aufträgen verarbeitet · $percentage %"
-        getSystemService(NotificationManager::class.java).notify(
-          NOTIFICATION_ID,
-          buildProgressNotification(
-            "MediTrack – Franchise-Daten werden geladen",
-            message,
-            safeCurrent,
-            total
-          )
-        )
+        updateProgressNotification(this, current, total)
       }
       ACTION_COMPLETE -> {
         val completed = intent.getIntExtra(EXTRA_COMPLETED, 0)
@@ -79,7 +128,8 @@ class MediTrackBackgroundService : Service() {
       }
       null -> {
         startForegroundCompat(
-          buildProgressNotification(
+          createProgressNotification(
+            this,
             "MediTrack – Franchise-Verarbeitung pausiert",
             "Deine persönliche Liste bleibt verfügbar. Öffne MediTrack, um offene Aufträge fortzusetzen."
           )
@@ -104,34 +154,6 @@ class MediTrackBackgroundService : Service() {
     } else {
       startForeground(NOTIFICATION_ID, notification)
     }
-  }
-
-  private fun buildProgressNotification(
-    title: String,
-    message: String,
-    current: Int = 0,
-    total: Int = 0
-  ): Notification {
-    val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      Notification.Builder(this, CHANNEL_ID)
-    } else {
-      @Suppress("DEPRECATION")
-      Notification.Builder(this)
-    }
-
-    builder
-      .setContentTitle(title)
-      .setContentText(message)
-      .setStyle(Notification.BigTextStyle().bigText(message))
-      .setSmallIcon(android.R.drawable.stat_sys_download)
-      .setOngoing(true)
-      .setOnlyAlertOnce(true)
-
-    if (total > 0) {
-      val percentage = current.coerceIn(0, total) * 100 / total
-      builder.setProgress(100, percentage, false)
-    }
-    return builder.build()
   }
 
   private fun buildCompletionNotification(title: String, message: String): Notification {
