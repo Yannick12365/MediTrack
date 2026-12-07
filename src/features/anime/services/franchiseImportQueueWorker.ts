@@ -1,6 +1,7 @@
 import { Platform } from "react-native";
 
 import {
+  createFranchiseImportResumeBatch,
   getFranchiseImportQueueProgress,
   getNextPendingFranchiseImport,
   markFranchiseImportAsCompleted,
@@ -46,8 +47,14 @@ async function runFranchiseImportQueue(
     | typeof import("../../../../modules/meditrack-background/src/MediTrackBackgroundModule").default
     | null = null;
 
+  // Bei einem App-Neustart werden alle noch offenen Aufträge in einen
+  // eigenen Batch verschoben. So zählen alte abgeschlossene Einträge nicht
+  // mehr in den Fortschritt der aktuellen Wiederaufnahme hinein.
+  const batchId =
+    options.batchId ?? (await createFranchiseImportResumeBatch()).batchId;
+
   const getProgress = () =>
-    getFranchiseImportQueueProgress(options.batchId);
+    getFranchiseImportQueueProgress(batchId);
 
   const notifyProgress = async () => {
     const progress = await getProgress();
@@ -76,7 +83,7 @@ async function runFranchiseImportQueue(
   };
 
   try {
-    await resetProcessingFranchiseImports(options.batchId);
+    await resetProcessingFranchiseImports(batchId);
     const initialProgress = await notifyProgress();
 
     if (Platform.OS === "android" && initialProgress.pending > 0) {
@@ -93,7 +100,7 @@ async function runFranchiseImportQueue(
     }
 
     while (true) {
-      const item = await getNextPendingFranchiseImport(options.batchId);
+      const item = await getNextPendingFranchiseImport(batchId);
       if (!item) break;
 
       await markFranchiseImportAsProcessing(item.id);
