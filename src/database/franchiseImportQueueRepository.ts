@@ -72,6 +72,37 @@ export async function addAnimeIdsToFranchiseQueue(
   return { batchId, total: count?.total ?? 0 };
 }
 
+/**
+ * Erstellt beim App-Start einen eigenen Batch für alle noch offenen Aufträge.
+ * Bereits abgeschlossene oder fehlgeschlagene Einträge früherer Läufe werden
+ * dadurch nicht in den Fortschritt der Wiederaufnahme eingerechnet.
+ */
+export async function createFranchiseImportResumeBatch(): Promise<FranchiseImportBatch> {
+  const database = await getDatabase();
+  const batchId = createBatchId();
+  let total = 0;
+
+  await database.withTransactionAsync(async () => {
+    await database.runAsync(
+      `UPDATE franchise_import_queue
+       SET batch_id = ?,
+           status = 'pending',
+           updated_at = CURRENT_TIMESTAMP
+       WHERE status IN ('pending', 'processing')`,
+      batchId,
+    );
+
+    const count = await database.getFirstAsync<{ total: number }>(
+      "SELECT COUNT(*) AS total FROM franchise_import_queue WHERE batch_id = ?",
+      batchId,
+    );
+
+    total = count?.total ?? 0;
+  });
+
+  return { batchId, total };
+}
+
 export async function getNextPendingFranchiseImport(
   batchId?: string,
 ): Promise<FranchiseImportQueueItem | null> {
