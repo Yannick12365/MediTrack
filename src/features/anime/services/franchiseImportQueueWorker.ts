@@ -10,6 +10,7 @@ import {
   type FranchiseImportQueueProgress,
 } from "@/database/franchiseImportQueueRepository";
 
+import { queryClient } from "@/lib/queryClient";
 import { ensureAnimeFranchiseCached } from "./animeFranchiseCache";
 
 interface ProcessQueueOptions {
@@ -64,7 +65,10 @@ async function runFranchiseImportQueue(
           progress.total,
         );
       } catch (error) {
-        console.warn("Fehler beim Aktualisieren der Hintergrundbenachrichtigung:", error);
+        console.warn(
+          "Fehler beim Aktualisieren der Hintergrundbenachrichtigung:",
+          error,
+        );
       }
     }
 
@@ -98,6 +102,19 @@ async function runFranchiseImportQueue(
       try {
         await ensureAnimeFranchiseCached(item.anilist_id);
         await markFranchiseImportAsCompleted(item.id);
+
+        // Die Daten liegen jetzt dauerhaft in SQLite. Die Bibliotheksabfrage
+        // wird invalidiert, damit eine geöffnete Franchise-Ansicht neue
+        // Einträge sofort nachlädt. Ohne aktiven Screen bleibt sie stale und
+        // wird beim nächsten Öffnen automatisch erneut ausgeführt.
+        void queryClient
+          .invalidateQueries({ queryKey: ["library-franchises"] })
+          .catch((error: unknown) => {
+            console.warn(
+              "Franchise-Liste konnte nicht aktualisiert werden:",
+              error,
+            );
+          });
       } catch (error) {
         const errorMessage =
           error instanceof Error
