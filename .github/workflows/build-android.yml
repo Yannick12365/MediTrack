@@ -74,6 +74,9 @@ jobs:
       - name: Abhängigkeiten installieren
         run: npm ci
 
+      - name: TypeScript prüfen
+        run: npx tsc --noEmit
+
       - name: Android-Projekt generieren
         run: npx expo prebuild --platform android
 
