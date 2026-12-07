@@ -4,7 +4,6 @@ import * as Sharing from "expo-sharing";
 import { Platform } from "react-native";
 import DirectFileReader from "../../modules/direct-file-reader/src/DirectFileReaderModule";
 import { getDatabase } from "./database";
-import { addAnimeIdsToFranchiseQueue } from "./franchiseImportQueueRepository";
 
 const CSV_HEADERS = [
   "record_type",
@@ -289,23 +288,20 @@ export async function exportDatabaseToCsv(): Promise<boolean> {
 }
 
 /**
- * Importiert Medien und Medienteile aus einer CSV-Datei.
- * Franchise-IDs werden anschließend dauerhaft in die SQLite-Warteschlange
- * geschrieben. Die eigentliche Verarbeitung übernimmt der Hintergrunddienst.
+ * Importiert persönliche Medien und Medienteile ausschließlich lokal in SQLite.
+ * Franchise-Daten werden nicht während des CSV-Imports geladen oder aktualisiert.
  */
 export async function importDatabaseFromCsv(
   onProgress?: (progress: ImportProgress) => void,
 ): Promise<{
   media: number;
   mediaParts: number;
-  franchisesQueued: number;
-  franchiseBatchId: string;
+  cancelled: boolean;
 }> {
   const emptyResult = {
     media: 0,
     mediaParts: 0,
-    franchisesQueued: 0,
-    franchiseBatchId: "",
+    cancelled: true,
   };
 
   const result = await DocumentPicker.getDocumentAsync({
@@ -376,6 +372,15 @@ export async function importDatabaseFromCsv(
 
   let importedMedia = 0;
   let importedParts = 0;
+  let processedRecords = 0;
+  const totalRecords = mediaRecords.length + partRecords.length;
+
+  const reportProgress = () => {
+    processedRecords += 1;
+    onProgress?.({ current: processedRecords, total: totalRecords });
+  };
+
+  onProgress?.({ current: 0, total: totalRecords });
 
   const mediaIdMap = new Map<string, number>();
 
@@ -392,6 +397,7 @@ export async function importDatabaseFromCsv(
 
       if (existing) {
         mediaIdMap.set(record.id, existing.id);
+        reportProgress();
         continue;
       }
 
@@ -428,6 +434,7 @@ export async function importDatabaseFromCsv(
 
       mediaIdMap.set(record.id, insertResult.lastInsertRowId);
       importedMedia++;
+      reportProgress();
     }
 
     // Danach zugehörige Teile importieren.
@@ -448,7 +455,10 @@ export async function importDatabaseFromCsv(
         [record.source, externalId],
       );
 
-      if (existing) continue;
+      if (existing) {
+        reportProgress();
+        continue;
+      }
 
       await db.runAsync(
         `INSERT INTO media_parts (
@@ -484,30 +494,13 @@ export async function importDatabaseFromCsv(
       );
 
       importedParts++;
+      reportProgress();
     }
-  });
-
-  // Eindeutige AniList-IDs aus der CSV-Datei sammeln.
-  const anilistIds = [
-    ...new Set(
-      partRecords
-        .filter((record) => record.source === "anilist")
-        .map((record) => requiredNumber(record.external_id, "external_id")),
-    ),
-  ];
-
-  // Franchise-Importe dauerhaft in SQLite vormerken.
-  const franchiseBatch = await addAnimeIdsToFranchiseQueue(anilistIds);
-
-  onProgress?.({
-    current: 0,
-    total: anilistIds.length,
   });
 
   return {
     media: importedMedia,
     mediaParts: importedParts,
-    franchisesQueued: franchiseBatch.total,
-    franchiseBatchId: franchiseBatch.batchId,
+    cancelled: false,
   };
 }

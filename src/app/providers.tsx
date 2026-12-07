@@ -1,13 +1,11 @@
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Platform, Text, View } from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
 
 import { QueryClientProvider } from "@tanstack/react-query";
 
 import { ToastProvider } from "@/components/ui/toast/ToastProvider";
 import { getDatabase } from "@/database/database";
-import { hasBackgroundImportNotificationPermission } from "@/features/anime/services/backgroundImportPermissions";
-import { processFranchiseImportQueue } from "@/features/anime/services/franchiseImportQueueWorker";
 import { queryClient } from "@/lib/queryClient";
 import { colors } from "@/theme";
 
@@ -25,13 +23,6 @@ export default function Providers({ children }: ProvidersProps) {
         await getDatabase();
         setDatabaseReady(true);
 
-        if (Platform.OS === "android") {
-          const permissionGranted =
-            await hasBackgroundImportNotificationPermission();
-          if (permissionGranted) {
-            await processFranchiseImportQueue();
-          }
-        }
       } catch (error) {
         console.error("Datenbank konnte nicht initialisiert werden:", error);
         setDatabaseError("Die Datenbank konnte nicht gestartet werden.");

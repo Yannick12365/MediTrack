@@ -1,6 +1,0 @@
-{
-  "name": "meditrack-background",
-  "version": "1.0.0",
-  "description": "Native Android foreground service for MediTrack background imports",
-  "main": "index.ts"
-}

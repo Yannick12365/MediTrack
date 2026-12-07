@@ -3,13 +3,11 @@ import SectionHeader from "@/components/layout/SectionHeader";
 import AppIcon from "@/components/ui/AppIcon";
 import type { IconName } from "@/constants/icons";
 import { exportDatabaseToCsv, importDatabaseFromCsv } from "@/database/csv";
-import { processFranchiseImportQueue } from "@/features/anime/services/franchiseImportQueueWorker";
 import { colors } from "@/theme";
 import { useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Modal, Pressable, Text, View } from "react-native";
-import { requestBackgroundImportNotificationPermission } from "@/features/anime/services/backgroundImportPermissions";
 
 type Feedback = {
   title: string;
@@ -28,7 +26,6 @@ type SettingsItemProps = {
 type ImportProgress = {
   current: number;
   total: number;
-  stage: "processing";
 };
 
 function SettingsItem({
@@ -102,20 +99,11 @@ export default function SettingsScreen() {
     if (isWorking) return;
 
     try {
-      const permissionGranted = await requestBackgroundImportNotificationPermission();
-      if (!permissionGranted) {
-        setFeedback({
-          title: "Benachrichtigungen nicht erlaubt",
-          message: "Der Hintergrund-Import wurde nicht gestartet. Erlaube MediTrack Benachrichtigungen, damit du den Fortschritt der Franchise-Verarbeitung sehen kannst.",
-          success: false,
-        });
-        return;
-      }
-
       setIsWorking(true);
       setImportProgress(null);
 
-      const result = await importDatabaseFromCsv();
+      const result = await importDatabaseFromCsv(setImportProgress);
+      if (result.cancelled) return;
 
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["library-media"] }),
@@ -123,90 +111,24 @@ export default function SettingsScreen() {
         queryClient.invalidateQueries({ queryKey: ["library-franchises"] }),
       ]);
 
-      if (result.franchisesQueued > 0) {
-        setImportProgress({
-          current: 0,
-          total: result.franchisesQueued,
-          stage: "processing",
-        });
-
-        // Die CSV-Daten sind bereits gespeichert und die Liste ist verfügbar.
-        // Die Franchise-Aufträge laufen unabhängig von diesem Settings-Screen weiter.
-        void processFranchiseImportQueue({
-          batchId: result.franchiseBatchId,
-          onProgress: (progress) => {
-            setImportProgress({
-              current: progress.completed + progress.failed,
-              total: progress.total,
-              stage: "processing",
-            });
-          },
-        })
-          .then(async (progress) => {
-            await Promise.all([
-              queryClient.invalidateQueries({ queryKey: ["library-media"] }),
-              queryClient.invalidateQueries({ queryKey: ["anime-media-parts"] }),
-              queryClient.invalidateQueries({ queryKey: ["library-franchises"] }),
-            ]);
-
-            setImportProgress(null);
-            if (progress.failed > 0) {
-              setFeedback({
-                title: "Franchise-Verarbeitung abgeschlossen",
-                message: `${progress.completed} erfolgreich verarbeitet. ${progress.failed} fehlgeschlagen.`,
-                success: false,
-              });
-            }
-          })
-          .catch((error: unknown) => {
-            setImportProgress(null);
-            setFeedback({
-              title: "Franchise-Verarbeitung unterbrochen",
-              message:
-                error instanceof Error
-                  ? error.message
-                  : "Die Franchise-Verarbeitung konnte nicht fortgesetzt werden. Offene Aufträge bleiben gespeichert.",
-              success: false,
-            });
-          });
-      }
-
-      if (
-        result.media === 0 &&
-        result.mediaParts === 0 &&
-        result.franchisesQueued === 0
-      ) {
+      if (result.media === 0 && result.mediaParts === 0) {
         setFeedback({
           title: "Keine neuen Einträge",
           message:
-            "Es wurden keine neuen Medien, Medienteile oder Franchise-Aufträge importiert. Möglicherweise sind alle Einträge bereits vorhanden.",
+            "Es wurden keine neuen Medien oder Medienteile importiert. Möglicherweise sind alle Einträge bereits vorhanden.",
           success: true,
         });
-
         return;
       }
 
-      const messages = [
-        `${result.media} Medien importiert.`,
-        `${result.mediaParts} Medienteile importiert.`,
-      ];
-
-      if (result.franchisesQueued > 0) {
-        messages.push(
-          "",
-          `${result.franchisesQueued} Franchise-Aufträge werden jetzt im Hintergrund verarbeitet.`,
-          "Deine persönliche Anime-Liste ist bereits verfügbar und MediTrack kann weiter verwendet werden.",
-        );
-      }
-
-      messages.push(
-        "",
-        "Bereits vorhandene Einträge wurden übersprungen.",
-      );
-
       setFeedback({
         title: "CSV-Import abgeschlossen",
-        message: messages.join("\n"),
+        message: [
+          `${result.media} Medien importiert.`,
+          `${result.mediaParts} Medienteile importiert.`,
+          "",
+          "Bereits vorhandene Einträge wurden übersprungen.",
+        ].join("\\n"),
         success: true,
       });
     } catch (error) {
@@ -220,6 +142,7 @@ export default function SettingsScreen() {
       });
     } finally {
       setIsWorking(false);
+      setImportProgress(null);
     }
   }
 
@@ -266,14 +189,14 @@ export default function SettingsScreen() {
           />
         </View>
 
-        {(isWorking || importProgress !== null) && (
+        {isWorking && (
           <View className="gap-3 rounded-xl border border-border bg-surface p-4">
             <View className="flex-row items-center justify-center gap-3">
               <ActivityIndicator size="small" color={colors.primary} />
 
               <Text className="text-sm text-text-secondary">
                 {importProgress
-                  ? "Deine Anime-Liste ist verfügbar. Franchise-Daten werden im Hintergrund geladen."
+                  ? "CSV-Daten werden importiert ..."
                   : "CSV-Datei wird importiert ..."}
               </Text>
             </View>

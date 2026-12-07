@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 
-const DATABASE_VERSION = 7;
+const DATABASE_VERSION = 8;
 
 export async function initializeDatabase(
   database: SQLiteDatabase,
@@ -158,6 +158,16 @@ export async function initializeDatabase(
         ALTER TABLE franchise_import_queue ADD COLUMN batch_id TEXT;
         CREATE INDEX IF NOT EXISTS idx_franchise_import_queue_batch_status
           ON franchise_import_queue(batch_id, status);
+      `);
+    }
+
+    if (currentVersion < 8) {
+      // Die alte Background-Import-Queue wird nicht mehr verwendet.
+      // Persönliche Medien und der Franchise-Cache bleiben unangetastet.
+      await database.execAsync(`
+        DROP INDEX IF EXISTS idx_franchise_import_queue_batch_status;
+        DROP INDEX IF EXISTS idx_franchise_import_queue_status;
+        DROP TABLE IF EXISTS franchise_import_queue;
       `);
     }
 
