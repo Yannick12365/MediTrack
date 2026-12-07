@@ -68,10 +68,7 @@ function toAnime(row: StoredAnimeRow): AniListAnimeDetail {
       english: row.title_english,
       native: row.title_native,
     },
-    coverImage: {
-      large: row.cover_large,
-      medium: row.cover_medium,
-    },
+    coverImage: { large: row.cover_large, medium: row.cover_medium },
     bannerImage: row.banner_image,
     description: row.description,
     episodes: row.episodes,
@@ -90,9 +87,7 @@ async function upsertAnime(
   database: Awaited<ReturnType<typeof getDatabase>>,
   media: AniListAnimeDetail | AniListRelatedMedia,
 ): Promise<void> {
-  const detail = media as AniListAnimeDetail;
   const title = media.title;
-
   await database.runAsync(
     `INSERT INTO anime (
       anilist_id, title_romaji, title_english, title_native,
@@ -138,37 +133,25 @@ async function upsertAnime(
   );
 }
 
-/**
- * Speichert die komplette Franchise-Struktur lokal. Bereits gespeicherte
- * Franchise-Mitglieder werden wiederverwendet und nicht doppelt angelegt.
- */
+/** Speichert eine vollständige Franchise unabhängig von persönlichen Einträgen. */
 export async function saveAnimeFranchise(
   mainAnime: AniListAnimeDetail,
   entries: AnimeFranchiseEntry[],
 ): Promise<void> {
   const database = await getDatabase();
-
   await database.withTransactionAsync(async () => {
     const existing = await database.getFirstAsync<{ id: number }>(
-      `SELECT f.id
-       FROM franchises f
+      `SELECT f.id FROM franchises f
        JOIN franchise_entries fe ON fe.franchise_id = f.id
-       WHERE fe.anilist_id = ?
-       LIMIT 1`,
+       WHERE fe.anilist_id = ? LIMIT 1`,
       mainAnime.id,
     );
 
     if (existing) {
-      // Bestehende Franchise-Struktur aktualisieren, statt veraltete
-      // AniList-Beziehungen dauerhaft weiterzuverwenden. media_parts bleibt
-      // unangetastet, sodass persönliche Status und Fortschritte erhalten bleiben.
       await database.runAsync(
         "UPDATE franchises SET root_anilist_id = ?, title = ?, cover_image = ? WHERE id = ?",
         mainAnime.id,
-        mainAnime.title.english ??
-          mainAnime.title.romaji ??
-          mainAnime.title.native ??
-          "Unbekanntes Franchise",
+        mainAnime.title.english ?? mainAnime.title.romaji ?? mainAnime.title.native ?? "Unbekanntes Franchise",
         mainAnime.coverImage.large,
         existing.id,
       );
@@ -179,17 +162,13 @@ export async function saveAnimeFranchise(
     }
 
     await upsertAnime(database, mainAnime);
-
-    for (const entry of entries) {
-      await upsertAnime(database, entry.media);
-    }
+    for (const entry of entries) await upsertAnime(database, entry.media);
 
     const title =
       mainAnime.title.english ??
       mainAnime.title.romaji ??
       mainAnime.title.native ??
       "Unbekanntes Franchise";
-
     const franchiseId = existing
       ? existing.id
       : (
@@ -203,7 +182,6 @@ export async function saveAnimeFranchise(
 
     for (let index = 0; index < entries.length; index += 1) {
       const entry = entries[index];
-
       await database.runAsync(
         `INSERT OR IGNORE INTO franchise_entries
          (franchise_id, anilist_id, relation_type, position)
@@ -217,62 +195,40 @@ export async function saveAnimeFranchise(
   });
 }
 
-/**
- * Liefert eine lokal gespeicherte Franchise für einen beliebigen Anime darin.
- */
-export async function getStoredAnimeFranchise(
-  animeId: number,
-): Promise<StoredAnimeFranchise | null> {
+export async function getStoredAnimeFranchise(animeId: number): Promise<StoredAnimeFranchise | null> {
   const database = await getDatabase();
-
   const franchise = await database.getFirstAsync<{ id: number; root_anilist_id: number }>(
-    `SELECT f.id, f.root_anilist_id
-     FROM franchises f
+    `SELECT f.id, f.root_anilist_id FROM franchises f
      JOIN franchise_entries fe ON fe.franchise_id = f.id
-     WHERE fe.anilist_id = ?
-     ORDER BY f.id
-     LIMIT 1`,
+     WHERE fe.anilist_id = ? ORDER BY f.id LIMIT 1`,
     animeId,
   );
-
-  if (!franchise) {
-    return null;
-  }
+  if (!franchise) return null;
 
   const rows = await database.getAllAsync<StoredEntryRow>(
-    `SELECT a.*, fe.relation_type
-     FROM franchise_entries fe
+    `SELECT a.*, fe.relation_type FROM franchise_entries fe
      JOIN anime a ON a.anilist_id = fe.anilist_id
-     WHERE fe.franchise_id = ?
-     ORDER BY fe.position ASC`,
+     WHERE fe.franchise_id = ? ORDER BY fe.position ASC`,
     franchise.id,
   );
-
   const selectedRow = rows.find((row) => row.anilist_id === animeId);
-  if (!selectedRow) {
-    return null;
-  }
+  if (!selectedRow) return null;
 
   return {
     anime: toAnime(selectedRow),
     rootAnimeId: franchise.root_anilist_id,
     entries: rows.map((row) => ({
       media: toAnime(row),
-      relationType:
-        row.anilist_id === franchise.root_anilist_id
-          ? "MAIN"
-          : (row.relation_type as AnimeFranchiseEntry["relationType"]),
+      relationType: row.anilist_id === franchise.root_anilist_id
+        ? "MAIN"
+        : (row.relation_type as AnimeFranchiseEntry["relationType"]),
     })),
   };
 }
 
-/**
- * Liefert ausschließlich Franchises, in denen mindestens ein Anime
- * einen persönlichen Bibliothekseintrag besitzt.
- */
+/** Zeigt nur Franchises, zu denen mindestens ein persönlicher Eintrag existiert. */
 export async function getLibraryFranchises(): Promise<LibraryFranchiseRecord[]> {
   const database = await getDatabase();
-
   const rows = await database.getAllAsync<{
     franchise_id: number;
     title: string;
@@ -282,14 +238,8 @@ export async function getLibraryFranchises(): Promise<LibraryFranchiseRecord[]> 
     format: string | null;
     saved_status: MediaStatus | null;
   }>(
-    `SELECT
-       f.id AS franchise_id,
-       f.title,
-       f.cover_image,
-       f.root_anilist_id,
-       a.anilist_id,
-       a.format,
-       mp.status AS saved_status
+    `SELECT f.id AS franchise_id, f.title, f.cover_image, f.root_anilist_id,
+       a.anilist_id, a.format, mp.status AS saved_status
      FROM franchises f
      JOIN franchise_entries fe ON fe.franchise_id = f.id
      JOIN anime a ON a.anilist_id = fe.anilist_id
@@ -304,8 +254,7 @@ export async function getLibraryFranchises(): Promise<LibraryFranchiseRecord[]> 
     coverImage: string | null;
     rootId: number;
     externalIds: number[];
-    formats: string[];
-    saved: { id: number; status: MediaStatus }[];
+    saved: { id: number; status: MediaStatus; format: string | null }[];
   }>();
 
   for (const row of rows) {
@@ -317,34 +266,21 @@ export async function getLibraryFranchises(): Promise<LibraryFranchiseRecord[]> 
         coverImage: row.cover_image,
         rootId: row.root_anilist_id,
         externalIds: [],
-        formats: [],
         saved: [],
       };
       groups.set(row.franchise_id, group);
     }
-
     group.externalIds.push(row.anilist_id);
-    group.formats.push(row.format ?? "");
-
-    if (row.saved_status) {
-      group.saved.push({ id: row.anilist_id, status: row.saved_status });
-    }
+    if (row.saved_status) group.saved.push({ id: row.anilist_id, status: row.saved_status, format: row.format });
   }
 
   const result: LibraryFranchiseRecord[] = [];
-
   for (const group of groups.values()) {
-    if (group.saved.length === 0) {
-      continue;
-    }
-
+    if (group.saved.length === 0) continue;
     const allCompleted = group.saved.every((entry) => entry.status === "completed");
     const status: MediaStatus = allCompleted
       ? "completed"
-      : group.saved.some((entry) => entry.status === "watching")
-        ? "watching"
-        : "planned";
-
+      : group.saved.some((entry) => entry.status === "watching") ? "watching" : "planned";
     const uniqueIds = [...new Set(group.externalIds)];
 
     result.push({
@@ -353,45 +289,27 @@ export async function getLibraryFranchises(): Promise<LibraryFranchiseRecord[]> 
       coverImage: group.coverImage,
       source: "anilist",
       externalIds: uniqueIds,
-      primaryExternalId: group.saved.find((entry) => entry.id === group.rootId)?.id
-        ?? group.saved[0].id,
+      primaryExternalId: group.saved.find((entry) => entry.id === group.rootId)?.id ?? group.saved[0].id,
       category: "Anime",
-      totalTitleCount: uniqueIds.length,
-      seasonCount: group.formats.filter((format) => ["TV", "TV_SHORT"].includes(format)).length,
-      movieCount: group.formats.filter((format) => format === "MOVIE").length,
-      specialCount: group.formats.filter((format) => ["SPECIAL", "OVA", "ONA"].includes(format)).length,
+      totalTitleCount: group.saved.length,
+      seasonCount: group.saved.filter((entry) => ["TV", "TV_SHORT"].includes(entry.format ?? "")).length,
+      movieCount: group.saved.filter((entry) => entry.format === "MOVIE").length,
+      specialCount: group.saved.filter((entry) => ["SPECIAL", "OVA", "ONA"].includes(entry.format ?? "")).length,
       status,
     });
   }
-
   return result;
 }
 
-/**
- * Entfernt Franchise-Datensätze erst dann, wenn kein Mitglied mehr
- * einen persönlichen Eintrag in media_parts besitzt.
- */
-export async function cleanupUnusedAnimeFranchises(): Promise<void> {
+/** Liefert ausschließlich die gespeicherten Anime-IDs aus einer Franchise. */
+export async function getSavedAnimeIdsForFranchise(animeIds: number[]): Promise<number[]> {
+  if (animeIds.length === 0) return [];
   const database = await getDatabase();
-
-  await database.withTransactionAsync(async () => {
-    await database.runAsync(
-      `DELETE FROM franchises
-       WHERE NOT EXISTS (
-         SELECT 1
-         FROM franchise_entries fe
-         JOIN media_parts mp
-           ON mp.source = 'anilist' AND mp.external_id = fe.anilist_id
-         WHERE fe.franchise_id = franchises.id
-       )`,
-    );
-
-    await database.runAsync(
-      `DELETE FROM anime
-       WHERE NOT EXISTS (
-         SELECT 1 FROM franchise_entries fe
-         WHERE fe.anilist_id = anime.anilist_id
-       )`,
-    );
-  });
+  const placeholders = animeIds.map(() => "?").join(", ");
+  const rows = await database.getAllAsync<{ external_id: number }>(
+    `SELECT external_id FROM media_parts
+     WHERE source = 'anilist' AND external_id IN (${placeholders})`,
+    ...animeIds,
+  );
+  return rows.map((row) => row.external_id);
 }

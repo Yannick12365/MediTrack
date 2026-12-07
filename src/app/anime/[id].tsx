@@ -24,7 +24,7 @@ export default function AnimeDetailScreen() {
 
   const { data, isLoading, isError, refetch } = useAnimeFranchise(animeId);
 
-  if (isLoading) {
+  if (isLoading || (isLibraryMode && isLoadingSavedIds)) {
     return (
       <ScreenContainer safeAreaBottom>
         <View className="flex-1 items-center justify-center gap-3">

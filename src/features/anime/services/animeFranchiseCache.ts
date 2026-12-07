@@ -19,6 +19,7 @@ const INCLUDED_FRANCHISE_RELATIONS: AniListRelation["relationType"][] = [
   "PARENT",
   "CONTAINS",
   "SIDE_STORY",
+  "OTHER",
 ];
 
 function hasOutdatedFranchiseRelations(
