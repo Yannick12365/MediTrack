@@ -12,6 +12,23 @@ import { useAnimeFranchise } from "@/features/anime/hooks/useAnimeFranchise";
 
 import { colors } from "@/theme";
 
+function getLastCheckedLabel(lastCheckedAt: string | null): string {
+  if (!lastCheckedAt) return "Noch nicht geprüft";
+
+  const checkedAt = Date.parse(lastCheckedAt);
+  if (!Number.isFinite(checkedAt)) return "Noch nicht geprüft";
+
+  const formattedDate = new Date(checkedAt).toLocaleString("de-DE", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+  return `Zuletzt geprüft: ${formattedDate}`;
+}
+
 export default function AnimeDetailScreen() {
   const { id, mode } = useLocalSearchParams<{
     id: string;
@@ -31,6 +48,7 @@ export default function AnimeDetailScreen() {
     refreshManually,
     isManuallyRefreshing,
     manualRefreshError,
+    manualRefreshSuccess,
   } = useAnimeFranchise(animeId);
 
   if (isLoading) {
@@ -138,6 +156,19 @@ export default function AnimeDetailScreen() {
                   : "Franchise aktualisieren"}
               </Text>
             </Pressable>
+
+            <Text className="text-sm text-text-secondary">
+              {getLastCheckedLabel(data.lastCheckedAt)}
+            </Text>
+
+            {manualRefreshSuccess ? (
+              <Text
+                className="text-sm font-semibold"
+                style={{ color: colors.success }}
+              >
+                Franchise erfolgreich aktualisiert.
+              </Text>
+            ) : null}
 
             {manualRefreshError ? (
               <Text
