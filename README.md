@@ -1,8 +1,8 @@
 # MediTrack
 
-**Your personal media tracker.**
+**Dein persönlicher Anime-Tracker.**
 
-MediTrack ist eine private Android-App, mit der du deinen persönlichen Medienkonsum verwalten und verfolgen kannst. Egal ob Anime, Serien oder Filme – mit MediTrack behältst du den Überblick darüber, was du bereits gesehen hast, was du gerade schaust und was du dir noch ansehen möchtest.
+MediTrack ist eine Android-App, mit der du deine Anime-Bibliothek organisierst. Der erste Release konzentriert sich ausschließlich auf Anime. Die Verwaltung von Serien und Filmen ist für spätere Versionen geplant und aktuell noch nicht verfügbar.
 
 ## ✨ Features
 
@@ -14,15 +14,9 @@ MediTrack ist eine private Android-App, mit der du deinen persönlichen Medienko
 - Gesamtfortschritt eines Anime verfolgen
 - Persönliche Anime-Bibliothek verwalten
 
-### Serien 
-- Serien suchen und hinzufügen
-- Staffeln und Episoden verwalten
-- Persönlichen Fortschritt verfolgen
-
-### Filme 
-- Filme suchen und hinzufügen
-- Gesehen-Status verwalten
-- Persönliche Filmbibliothek aufbauen
+### Geplant
+- Serien suchen und verwalten
+- Filme suchen und verwalten
 
 ## 🏗️ Architektur
 
@@ -61,10 +55,10 @@ Die Architektur wird zunächst für die Anime-Verwaltung umgesetzt. Die Trennung
 
 ## 🎨 Design
 
-MediTrack erhält ein modernes, minimalistisches Dark Theme.
+MediTrack verwendet ein modernes, minimalistisches Dark Theme mit Electric Blue als Akzentfarbe.
 
 - Dunkle Benutzeroberfläche
-- Grüne Akzentfarben
+- Electric-Blue-Akzente
 - Übersichtliche Karten und Listen
 - Zentrale Verwaltung von Farben und Typografie
 - Einheitliche Abstände und Rundungen
