@@ -35,7 +35,6 @@ export interface StoredAnimeFranchise {
   anime: AniListAnimeDetail;
   rootAnimeId: number;
   entries: AnimeFranchiseEntry[];
-  lastCheckedAt: string | null;
 }
 
 export interface LibraryFranchiseRecord {
@@ -138,7 +137,6 @@ async function upsertAnime(
 export async function saveAnimeFranchise(
   mainAnime: AniListAnimeDetail,
   entries: AnimeFranchiseEntry[],
-  lastCheckedAt: string = new Date().toISOString(),
 ): Promise<void> {
   const database = await getDatabase();
   await database.withTransactionAsync(async () => {
@@ -151,11 +149,10 @@ export async function saveAnimeFranchise(
 
     if (existing) {
       await database.runAsync(
-        "UPDATE franchises SET root_anilist_id = ?, title = ?, cover_image = ?, last_checked_at = ? WHERE id = ?",
+        "UPDATE franchises SET root_anilist_id = ?, title = ?, cover_image = ? WHERE id = ?",
         mainAnime.id,
         mainAnime.title.english ?? mainAnime.title.romaji ?? mainAnime.title.native ?? "Unbekanntes Franchise",
         mainAnime.coverImage.large,
-        lastCheckedAt,
         existing.id,
       );
       await database.runAsync(
@@ -176,11 +173,10 @@ export async function saveAnimeFranchise(
       ? existing.id
       : (
           await database.runAsync(
-            "INSERT INTO franchises (root_anilist_id, title, cover_image, last_checked_at) VALUES (?, ?, ?, ?)",
+            "INSERT INTO franchises (root_anilist_id, title, cover_image) VALUES (?, ?, ?)",
             mainAnime.id,
             title,
             mainAnime.coverImage.large,
-            lastCheckedAt,
           )
         ).lastInsertRowId;
 
@@ -201,12 +197,8 @@ export async function saveAnimeFranchise(
 
 export async function getStoredAnimeFranchise(animeId: number): Promise<StoredAnimeFranchise | null> {
   const database = await getDatabase();
-  const franchise = await database.getFirstAsync<{
-    id: number;
-    root_anilist_id: number;
-    last_checked_at: string | null;
-  }>(
-    `SELECT f.id, f.root_anilist_id, f.last_checked_at FROM franchises f
+  const franchise = await database.getFirstAsync<{ id: number; root_anilist_id: number }>(
+    `SELECT f.id, f.root_anilist_id FROM franchises f
      JOIN franchise_entries fe ON fe.franchise_id = f.id
      WHERE fe.anilist_id = ? ORDER BY f.id LIMIT 1`,
     animeId,
@@ -225,7 +217,6 @@ export async function getStoredAnimeFranchise(animeId: number): Promise<StoredAn
   return {
     anime: toAnime(selectedRow),
     rootAnimeId: franchise.root_anilist_id,
-    lastCheckedAt: franchise.last_checked_at,
     entries: rows.map((row) => ({
       media: toAnime(row),
       relationType: row.anilist_id === franchise.root_anilist_id

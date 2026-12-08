@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { useCallback } from "react";
+import { useFocusEffect } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { getStoredAnimeFranchise } from "@/database/animeFranchiseRepository";
@@ -50,23 +51,31 @@ export function useAnimeFranchise(id: number) {
     retry: false,
   });
 
-  useEffect(() => {
-    if (!query.data || !Number.isInteger(id) || id <= 0) return;
+  useFocusEffect(
+    useCallback(() => {
+      if (!query.data || !Number.isInteger(id) || id <= 0) return;
 
-    void refreshAnimeFranchiseIfStale(id)
-      .then(async (wasRefreshed) => {
-        if (!wasRefreshed) return;
+      let isActive = true;
 
-        const stored = await getStoredAnimeFranchise(id);
-        if (!stored) return;
+      void refreshAnimeFranchiseIfStale(id)
+        .then(async (wasRefreshed) => {
+          if (!wasRefreshed || !isActive) return;
 
-        queryClient.setQueryData(queryKey, toAnimeFranchiseData(stored));
-      })
-      .catch((error: unknown) => {
-        // Ein API-Fehler darf die bereits angezeigten lokalen Daten nicht entfernen.
-        console.warn("Automatische Franchise-Aktualisierung fehlgeschlagen:", error);
-      });
-  }, [id, query.data, queryClient]);
+          const stored = await getStoredAnimeFranchise(id);
+          if (!stored || !isActive) return;
+
+          queryClient.setQueryData(queryKey, toAnimeFranchiseData(stored));
+        })
+        .catch((error: unknown) => {
+          // Ein API-Fehler darf die bereits angezeigten lokalen Daten nicht entfernen.
+          console.warn("Automatische Franchise-Aktualisierung fehlgeschlagen:", error);
+        });
+
+      return () => {
+        isActive = false;
+      };
+    }, [id, query.data, queryClient]),
+  );
 
   return query;
 }

@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 
-const DATABASE_VERSION = 9;
+const DATABASE_VERSION = 8;
 
 export async function initializeDatabase(
   database: SQLiteDatabase,
@@ -168,13 +168,6 @@ export async function initializeDatabase(
         DROP INDEX IF EXISTS idx_franchise_import_queue_batch_status;
         DROP INDEX IF EXISTS idx_franchise_import_queue_status;
         DROP TABLE IF EXISTS franchise_import_queue;
-      `);
-    }
-
-    if (currentVersion < 9) {
-      // Bestehende Datensätze bleiben NULL und werden beim nächsten Öffnen geprüft.
-      await database.execAsync(`
-        ALTER TABLE franchises ADD COLUMN last_checked_at TEXT;
       `);
     }
 
