@@ -23,7 +23,15 @@ export default function AnimeDetailScreen() {
 
   const animeId = Number(id);
 
-  const { data, isLoading, isError, refetch } = useAnimeFranchise(animeId);
+  const {
+    data,
+    isLoading,
+    isError,
+    refetch,
+    refreshManually,
+    isManuallyRefreshing,
+    manualRefreshError,
+  } = useAnimeFranchise(animeId);
 
   if (isLoading) {
     return (
@@ -108,6 +116,32 @@ export default function AnimeDetailScreen() {
 
         {/* Genres des Gesamtwerks */}
         <AnimeGenres genres={anime.genres} />
+
+        <View className="gap-2">
+          <Pressable
+            onPress={() => void refreshManually()}
+            disabled={isManuallyRefreshing}
+            className={`flex-row items-center gap-2 self-start rounded-lg border border-primary px-4 py-3 ${
+              isManuallyRefreshing ? "opacity-60" : ""
+            }`}
+          >
+            {isManuallyRefreshing ? (
+              <ActivityIndicator size="small" color={colors.primary} />
+            ) : (
+              <AppIcon name="refresh" size={18} color={colors.primary} />
+            )}
+
+            <Text className="font-semibold text-primary">
+              {isManuallyRefreshing ? "Wird aktualisiert ..." : "Franchise aktualisieren"}
+            </Text>
+          </Pressable>
+
+          {manualRefreshError ? (
+            <Text className="text-sm text-text-secondary">
+              {manualRefreshError} Die gespeicherten Daten bleiben verfügbar.
+            </Text>
+          ) : null}
+        </View>
 
         {/* Einzelne Staffeln, Filme und Specials */}
         {isSingleMode ? (
