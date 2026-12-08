@@ -137,8 +137,12 @@ export default function AnimeDetailScreen() {
           </Pressable>
 
           {manualRefreshError ? (
-            <Text className="text-sm text-text-secondary">
-              {manualRefreshError} Die gespeicherten Daten bleiben verfügbar.
+            <Text
+              className="text-sm font-semibold"
+              style={{ color: colors.error }}
+            >
+              {manualRefreshError} Tippe auf „Franchise aktualisieren“, um es
+              erneut zu versuchen. Die gespeicherten Daten bleiben verfügbar.
             </Text>
           ) : null}
         </View>
