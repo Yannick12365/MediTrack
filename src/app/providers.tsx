@@ -22,6 +22,7 @@ export default function Providers({ children }: ProvidersProps) {
       try {
         await getDatabase();
         setDatabaseReady(true);
+
       } catch (error) {
         console.error("Datenbank konnte nicht initialisiert werden:", error);
         setDatabaseError("Die Datenbank konnte nicht gestartet werden.");

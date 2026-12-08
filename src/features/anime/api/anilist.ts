@@ -1,7 +1,6 @@
 import type {
   AniListDetailResponse,
   AniListRelationsBatchResponse,
-  AniListRelationsResponse,
   AniListResponse,
 } from "../types/anilist";
 
@@ -203,38 +202,6 @@ const ANIME_DETAIL_QUERY = `
 export async function getAnimeDetail(id: number) {
   const data = await requestAniList(ANIME_DETAIL_QUERY, { id });
   return (data as AniListDetailResponse).Media;
-}
-
-const ANIME_RELATIONS_QUERY = `
-  query AnimeRelations($id: Int!) {
-    Media(id: $id, type: ANIME) {
-      relations {
-        edges {
-          relationType
-          node {
-            id
-            type
-            title { romaji english native }
-            coverImage { large medium }
-            episodes
-            averageScore
-            seasonYear
-            format
-            status
-            description(asHtml: false)
-            startDate { year month day }
-            endDate { year month day }
-            studios { nodes { id name } }
-          }
-        }
-      }
-    }
-  }
-`;
-
-export async function getAnimeRelations(id: number) {
-  const data = await requestAniList(ANIME_RELATIONS_QUERY, { id });
-  return (data as AniListRelationsResponse).Media?.relations.edges ?? [];
 }
 
 const ANIME_RELATIONS_BATCH_QUERY = `

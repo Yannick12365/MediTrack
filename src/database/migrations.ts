@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 
-const DATABASE_VERSION = 5;
+const DATABASE_VERSION = 9;
 
 export async function initializeDatabase(
   database: SQLiteDatabase,
@@ -126,11 +126,55 @@ export async function initializeDatabase(
     }
 
     if (currentVersion < 5) {
-      // The previous crawler stopped at 30 entries. Invalidate only derived
-      // franchise cache data; personal media and media_parts stay untouched.
+      // Nur abgeleitete Franchise-Cache-Daten zurücksetzen.
+      // Persönliche Medien und media_parts bleiben erhalten.
       await database.execAsync(`
         DELETE FROM franchises;
         DELETE FROM anime;
+      `);
+    }
+
+    if (currentVersion < 6) {
+      // Dauerhafte Warteschlange für Franchise-Importe.
+      await database.execAsync(`
+        CREATE TABLE IF NOT EXISTS franchise_import_queue (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          anilist_id INTEGER NOT NULL UNIQUE,
+          status TEXT NOT NULL DEFAULT 'pending'
+            CHECK (status IN ('pending', 'processing', 'completed', 'failed')),
+          attempts INTEGER NOT NULL DEFAULT 0,
+          last_error TEXT,
+          created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_franchise_import_queue_status
+          ON franchise_import_queue(status);
+      `);
+    }
+
+    if (currentVersion < 7) {
+      await database.execAsync(`
+        ALTER TABLE franchise_import_queue ADD COLUMN batch_id TEXT;
+        CREATE INDEX IF NOT EXISTS idx_franchise_import_queue_batch_status
+          ON franchise_import_queue(batch_id, status);
+      `);
+    }
+
+    if (currentVersion < 8) {
+      // Die alte Background-Import-Queue wird nicht mehr verwendet.
+      // Persönliche Medien und der Franchise-Cache bleiben unangetastet.
+      await database.execAsync(`
+        DROP INDEX IF EXISTS idx_franchise_import_queue_batch_status;
+        DROP INDEX IF EXISTS idx_franchise_import_queue_status;
+        DROP TABLE IF EXISTS franchise_import_queue;
+      `);
+    }
+
+    if (currentVersion < 9) {
+      // Bestehende Datensätze bleiben NULL und werden beim nächsten Öffnen geprüft.
+      await database.execAsync(`
+        ALTER TABLE franchises ADD COLUMN last_checked_at TEXT;
       `);
     }
 

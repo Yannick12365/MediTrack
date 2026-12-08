@@ -1,5 +1,4 @@
 import { getDatabase } from "./database";
-import { cleanupUnusedAnimeFranchises } from "./animeFranchiseRepository";
 
 import type {
   MediaPartRecord,
@@ -31,9 +30,7 @@ export async function addMediaPart(
   );
 
   const savedPart = await getMediaPartByExternalId(part.source, part.externalId);
-  if (!savedPart) {
-    throw new Error("Der Bestandteil konnte nicht gespeichert werden.");
-  }
+  if (!savedPart) throw new Error("Der Bestandteil konnte nicht gespeichert werden.");
   return savedPart;
 }
 
@@ -44,9 +41,7 @@ export async function getAllMediaParts(): Promise<MediaPartRecord[]> {
   );
 }
 
-export async function getMediaPartsByMediaId(
-  mediaId: number,
-): Promise<MediaPartRecord[]> {
+export async function getMediaPartsByMediaId(mediaId: number): Promise<MediaPartRecord[]> {
   const db = await getDatabase();
   return db.getAllAsync<MediaPartRecord>(
     "SELECT * FROM media_parts WHERE media_id = ? ORDER BY season_year ASC, id ASC",
@@ -66,10 +61,7 @@ export async function getMediaPartByExternalId(
   );
 }
 
-export async function updateMediaPartStatus(
-  id: number,
-  status: MediaStatus,
-): Promise<void> {
+export async function updateMediaPartStatus(id: number, status: MediaStatus): Promise<void> {
   const db = await getDatabase();
   await db.runAsync(
     "UPDATE media_parts SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
@@ -78,10 +70,7 @@ export async function updateMediaPartStatus(
   );
 }
 
-export async function updateMediaPartProgress(
-  id: number,
-  progress: number,
-): Promise<void> {
+export async function updateMediaPartProgress(id: number, progress: number): Promise<void> {
   if (!Number.isInteger(progress) || progress < 0) {
     throw new Error("Der Fortschritt muss eine positive ganze Zahl sein.");
   }
@@ -91,19 +80,12 @@ export async function updateMediaPartProgress(
     "SELECT * FROM media_parts WHERE id = ?",
     id,
   );
-  if (!part) {
-    throw new Error("Der Bestandteil wurde nicht gefunden.");
-  }
+  if (!part) throw new Error("Der Bestandteil wurde nicht gefunden.");
 
   const safeProgress =
-    part.total_episodes !== null
-      ? Math.min(progress, part.total_episodes)
-      : progress;
-
+    part.total_episodes !== null ? Math.min(progress, part.total_episodes) : progress;
   const newStatus: MediaStatus =
-    part.total_episodes !== null &&
-    part.total_episodes > 0 &&
-    safeProgress >= part.total_episodes
+    part.total_episodes !== null && part.total_episodes > 0 && safeProgress >= part.total_episodes
       ? "completed"
       : safeProgress > 0
         ? "watching"
@@ -117,16 +99,14 @@ export async function updateMediaPartProgress(
   );
 }
 
+/** Entfernt nur den persönlichen Eintrag. Der Franchise-Cache bleibt unabhängig erhalten. */
 export async function deleteMediaPart(id: number): Promise<void> {
   const db = await getDatabase();
   const part = await db.getFirstAsync<{ media_id: number }>(
     "SELECT media_id FROM media_parts WHERE id = ?",
     id,
   );
-
-  if (!part) {
-    throw new Error("Der Bestandteil wurde nicht gefunden.");
-  }
+  if (!part) throw new Error("Der Bestandteil wurde nicht gefunden.");
 
   await db.runAsync("DELETE FROM media_parts WHERE id = ?", id);
 
@@ -134,14 +114,9 @@ export async function deleteMediaPart(id: number): Promise<void> {
     "SELECT COUNT(*) AS count FROM media_parts WHERE media_id = ?",
     part.media_id,
   );
-
   if (remainingParts && remainingParts.count === 0) {
     await db.runAsync("DELETE FROM media WHERE id = ?", part.media_id);
   }
-
-  // Franchise-Daten bleiben erhalten, solange irgendein Mitglied
-  // dieses Franchises noch in der persönlichen Liste steht.
-  await cleanupUnusedAnimeFranchises();
 }
 
 export async function updateMediaPart(
@@ -158,10 +133,7 @@ export async function updateMediaPart(
     "SELECT * FROM media_parts WHERE id = ?",
     id,
   );
-
-  if (!part) {
-    throw new Error("Der Bestandteil wurde nicht gefunden.");
-  }
+  if (!part) throw new Error("Der Bestandteil wurde nicht gefunden.");
 
   let safeProgress = progress;
   if (status === "planned") safeProgress = 0;
