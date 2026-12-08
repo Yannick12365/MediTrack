@@ -117,35 +117,39 @@ export default function AnimeDetailScreen() {
         {/* Genres des Gesamtwerks */}
         <AnimeGenres genres={anime.genres} />
 
-        <View className="gap-2">
-          <Pressable
-            onPress={() => void refreshManually()}
-            disabled={isManuallyRefreshing}
-            className={`flex-row items-center gap-2 self-start rounded-lg border border-primary px-4 py-3 ${
-              isManuallyRefreshing ? "opacity-60" : ""
-            }`}
-          >
-            {isManuallyRefreshing ? (
-              <ActivityIndicator size="small" color={colors.primary} />
-            ) : (
-              <AppIcon name="refresh" size={18} color={colors.primary} />
-            )}
-
-            <Text className="font-semibold text-primary">
-              {isManuallyRefreshing ? "Wird aktualisiert ..." : "Franchise aktualisieren"}
-            </Text>
-          </Pressable>
-
-          {manualRefreshError ? (
-            <Text
-              className="text-sm font-semibold"
-              style={{ color: colors.error }}
+        {!isSingleMode ? (
+          <View className="gap-2">
+            <Pressable
+              onPress={() => void refreshManually()}
+              disabled={isManuallyRefreshing}
+              className={`flex-row items-center gap-2 self-start rounded-lg border border-primary px-4 py-3 ${
+                isManuallyRefreshing ? "opacity-60" : ""
+              }`}
             >
-              {manualRefreshError} Tippe auf „Franchise aktualisieren“, um es
-              erneut zu versuchen. Die gespeicherten Daten bleiben verfügbar.
-            </Text>
-          ) : null}
-        </View>
+              {isManuallyRefreshing ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : (
+                <AppIcon name="refresh" size={18} color={colors.primary} />
+              )}
+
+              <Text className="font-semibold text-primary">
+                {isManuallyRefreshing
+                  ? "Wird aktualisiert ..."
+                  : "Franchise aktualisieren"}
+              </Text>
+            </Pressable>
+
+            {manualRefreshError ? (
+              <Text
+                className="text-sm font-semibold"
+                style={{ color: colors.error }}
+              >
+                {manualRefreshError} Tippe auf „Franchise aktualisieren“, um es
+                erneut zu versuchen. Die gespeicherten Daten bleiben verfügbar.
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
 
         {/* Einzelne Staffeln, Filme und Specials */}
         {isSingleMode ? (
