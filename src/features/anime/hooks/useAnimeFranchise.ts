@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { useFocusEffect } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import * as Network from "expo-network";
 
 import { getStoredAnimeFranchise } from "@/database/animeFranchiseRepository";
 import type { StoredAnimeFranchise } from "@/database/animeFranchiseRepository";
@@ -63,6 +64,18 @@ export function useAnimeFranchise(id: number) {
     setManualRefreshError(null);
 
     try {
+      const networkState = await Network.getNetworkStateAsync();
+      const isOffline =
+        networkState.isConnected === false ||
+        networkState.isInternetReachable === false;
+
+      if (isOffline) {
+        // Die Meldung soll beim erneuten Versuch kurz verschwinden.
+        await new Promise((resolve) => setTimeout(resolve, 350));
+        setManualRefreshError("Keine Internetverbindung erkannt.");
+        return;
+      }
+
       await refreshAnimeFranchise(id);
 
       const stored = await getStoredAnimeFranchise(id);
