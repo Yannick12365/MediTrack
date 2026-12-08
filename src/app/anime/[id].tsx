@@ -12,6 +12,23 @@ import { useAnimeFranchise } from "@/features/anime/hooks/useAnimeFranchise";
 
 import { colors } from "@/theme";
 
+function getLastCheckedLabel(lastCheckedAt: string | null): string {
+  if (!lastCheckedAt) return "Noch nicht geprüft";
+
+  const checkedAt = Date.parse(lastCheckedAt);
+  if (!Number.isFinite(checkedAt)) return "Noch nicht geprüft";
+
+  const formattedDate = new Date(checkedAt).toLocaleString("de-DE", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+  return `Zuletzt geprüft: ${formattedDate}`;
+}
+
 export default function AnimeDetailScreen() {
   const { id, mode } = useLocalSearchParams<{
     id: string;
@@ -19,10 +36,20 @@ export default function AnimeDetailScreen() {
   }>();
 
   const isSingleMode = mode === "single";
+  const isLibraryMode = mode === "library";
 
   const animeId = Number(id);
 
-  const { data, isLoading, isError, refetch } = useAnimeFranchise(animeId);
+  const {
+    data,
+    isLoading,
+    isError,
+    refetch,
+    refreshManually,
+    isManuallyRefreshing,
+    manualRefreshError,
+    manualRefreshSuccess,
+  } = useAnimeFranchise(animeId);
 
   if (isLoading) {
     return (
@@ -107,6 +134,53 @@ export default function AnimeDetailScreen() {
 
         {/* Genres des Gesamtwerks */}
         <AnimeGenres genres={anime.genres} />
+
+        {!isSingleMode ? (
+          <View className="gap-2">
+            <Pressable
+              onPress={() => void refreshManually()}
+              disabled={isManuallyRefreshing}
+              className={`flex-row items-center gap-2 self-start rounded-lg border border-primary px-4 py-3 ${
+                isManuallyRefreshing ? "opacity-60" : ""
+              }`}
+            >
+              {isManuallyRefreshing ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : (
+                <AppIcon name="refresh" size={18} color={colors.primary} />
+              )}
+
+              <Text className="font-semibold text-primary">
+                {isManuallyRefreshing
+                  ? "Wird aktualisiert ..."
+                  : "Franchise aktualisieren"}
+              </Text>
+            </Pressable>
+
+            <Text className="text-sm text-text-secondary">
+              {getLastCheckedLabel(data.lastCheckedAt)}
+            </Text>
+
+            {manualRefreshSuccess ? (
+              <Text
+                className="text-sm font-semibold"
+                style={{ color: colors.success }}
+              >
+                Franchise erfolgreich aktualisiert.
+              </Text>
+            ) : null}
+
+            {manualRefreshError ? (
+              <Text
+                className="text-sm font-semibold"
+                style={{ color: colors.error }}
+              >
+                {manualRefreshError} Tippe auf „Franchise aktualisieren“, um es
+                erneut zu versuchen. Die gespeicherten Daten bleiben verfügbar.
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
 
         {/* Einzelne Staffeln, Filme und Specials */}
         {isSingleMode ? (

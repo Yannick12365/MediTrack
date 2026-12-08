@@ -1,10 +1,18 @@
 name: MediTrack APK Build
 
 on:
+  # Jeder Push auf einen Branch löst einen vollständigen Android-Release-Build aus.
   push:
+    branches:
+      - "**"
+  # Pull Requests gegen main werden ebenfalls vor dem Merge geprüft.
+  pull_request:
     branches:
       - main
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -14,6 +22,24 @@ jobs:
     steps:
       - name: Repository auschecken
         uses: actions/checkout@v4
+
+      - name: Versionsnummer auslesen
+        id: version
+        run: |
+          VERSION=$(node -p "require('./app.json').expo.version")
+
+          if [ -z "$VERSION" ]; then
+            echo "Keine Versionsnummer in app.json gefunden."
+            exit 1
+          fi
+
+          TAG="v$VERSION"
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+          echo "Erkannte Version: $VERSION"
+          echo "Release-Tag: $TAG"
 
       - name: Speicherplatz freigeben
         run: |
@@ -48,6 +74,9 @@ jobs:
       - name: Abhängigkeiten installieren
         run: npm ci
 
+      - name: TypeScript prüfen
+        run: npx tsc --noEmit
+
       - name: Android-Projekt generieren
         run: npx expo prebuild --platform android
 
@@ -63,3 +92,32 @@ jobs:
           name: MediTrack-Release-APK
           path: android/app/build/outputs/apk/release/app-release.apk
           retention-days: 30
+
+      - name: Release-Version prüfen
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.version.outputs.tag }}"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG existiert bereits."
+            echo "Bitte zuerst die Versionsnummer in app.json erhöhen."
+            exit 1
+          fi
+
+      - name: GitHub Release erstellen
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.version.outputs.tag }}"
+          VERSION="${{ steps.version.outputs.version }}"
+
+          APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
+
+          gh release create "$TAG" "$APK_PATH" \
+            --title "MediTrack $TAG" \
+            --generate-notes
+
+          echo "Release $TAG erfolgreich erstellt."

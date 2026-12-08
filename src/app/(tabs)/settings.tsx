@@ -72,12 +72,13 @@ export default function SettingsScreen() {
     try {
       setIsWorking(true);
 
-      await exportDatabaseToCsv();
+      const exported = await exportDatabaseToCsv();
+
+      if (!exported) return;
 
       setFeedback({
         title: "Export erfolgreich",
-        message:
-          "Dein Datenbankexport wurde erstellt. Falls du im Browser bist, sollte der Download gestartet sein.",
+        message: "Dein Datenbankexport wurde erstellt und gespeichert.",
         success: true,
       });
     } catch (error) {
@@ -101,62 +102,33 @@ export default function SettingsScreen() {
       setIsWorking(true);
       setImportProgress(null);
 
-      const result = await importDatabaseFromCsv((progress) => {
-        setImportProgress(progress);
-      });
+      const result = await importDatabaseFromCsv(setImportProgress);
+      if (result.cancelled) return;
 
-      // Bibliotheksdaten und Franchise-Ansicht aktualisieren.
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["library-media"] }),
         queryClient.invalidateQueries({ queryKey: ["anime-media-parts"] }),
         queryClient.invalidateQueries({ queryKey: ["library-franchises"] }),
       ]);
 
-      if (
-        result.media === 0 &&
-        result.mediaParts === 0 &&
-        result.franchisesProcessed === 0 &&
-        result.franchisesFailed === 0
-      ) {
+      if (result.media === 0 && result.mediaParts === 0) {
         setFeedback({
           title: "Keine neuen Einträge",
           message:
             "Es wurden keine neuen Medien oder Medienteile importiert. Möglicherweise sind alle Einträge bereits vorhanden.",
           success: true,
         });
-
         return;
       }
 
-      const messages = [
-        `${result.media} Medien importiert.`,
-        `${result.mediaParts} Medienteile importiert.`,
-        "",
-        "Bereits vorhandene Einträge wurden übersprungen.",
-      ];
-
-      if (result.franchisesProcessed > 0) {
-        messages.push(
-          "",
-          `${result.franchisesProcessed} AniList-Franchise-Einträge verarbeitet.`,
-        );
-      }
-
-      if (result.franchisesFailed > 0) {
-        messages.push(
-          "",
-          "Die Franchise-Abfragen wurden wegen eines API-Fehlers vorsorglich gestoppt.",
-          `${result.franchisesSkipped} weitere Franchise-Abfragen wurden übersprungen.`,
-          "Du kannst den Import später erneut durchführen, um die fehlenden Daten nachzuladen.",
-        );
-      }
-
       setFeedback({
-        title:
-          result.franchisesFailed > 0
-            ? "Import teilweise abgeschlossen"
-            : "Import abgeschlossen",
-        message: messages.join("\n"),
+        title: "CSV-Import abgeschlossen",
+        message: [
+          `${result.media} Medien importiert.`,
+          `${result.mediaParts} Medienteile importiert.`,
+          "",
+          "Bereits vorhandene Einträge wurden übersprungen.",
+        ].join("\n"),
         success: true,
       });
     } catch (error) {
@@ -224,8 +196,8 @@ export default function SettingsScreen() {
 
               <Text className="text-sm text-text-secondary">
                 {importProgress
-                  ? "Franchise-Daten werden verarbeitet ..."
-                  : "Daten werden verarbeitet ..."}
+                  ? "CSV-Daten werden importiert ..."
+                  : "CSV-Datei wird importiert ..."}
               </Text>
             </View>
 
@@ -235,16 +207,16 @@ export default function SettingsScreen() {
                   <View
                     className="h-full rounded-full bg-primary"
                     style={{
-                      width: `${
-                        (importProgress.current / importProgress.total) * 100
-                      }%`,
+                      width: `${Math.min(
+                        100,
+                        (importProgress.current / importProgress.total) * 100,
+                      )}%`,
                     }}
                   />
                 </View>
 
                 <Text className="text-center text-xs text-text-secondary">
-                  {importProgress.current} von {importProgress.total}{" "}
-                  AniList-Einträgen verarbeitet
+                  {importProgress.current} von {importProgress.total}
                 </Text>
               </>
             )}

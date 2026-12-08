@@ -20,8 +20,6 @@ export function useSaveAnimePart() {
 
   return useMutation({
     mutationFn: async ({ anime, part }: SaveAnimePartInput) => {
-      // Zuerst den persönlichen Anime-Eintrag speichern.
-      // Das Speichern darf nicht von AniList abhängig sein.
       const savedAnime = await addMedia({
         externalId: anime.id,
         source: "anilist",
@@ -29,40 +27,27 @@ export function useSaveAnimePart() {
         category: "Anime",
         coverImage: anime.coverImage,
       });
-
       const savedPart = await addMediaPart(savedAnime.id, part);
 
-      // Franchise-Daten unabhängig im Hintergrund laden.
-      // Ein AniList-Fehler darf den Speichervorgang nicht beeinflussen.
-      void ensureAnimeFranchiseCached(anime.id).catch((error) => {
-        console.warn(
-          "Franchise konnte nicht zwischengespeichert werden:",
-          error,
-        );
-      });
+      // Vor dem erfolgreichen Abschluss wird die vollständige Franchise lokal
+      // gesichert. Ein API-Fehler darf den persönlichen Eintrag nicht zurückrollen.
+      try {
+        await ensureAnimeFranchiseCached(anime.id);
+      } catch (error) {
+        console.warn("Franchise konnte nicht zwischengespeichert werden:", error);
+      }
 
-      return {
-        anime: savedAnime,
-        part: savedPart,
-      };
+      return { anime: savedAnime, part: savedPart };
     },
 
     onSuccess: async ({ anime, part }) => {
-      await queryClient.invalidateQueries({
-        queryKey: ["saved-anime", anime.external_id],
-      });
-      await queryClient.invalidateQueries({
-        queryKey: ["anime-media-parts", part.media_id],
-      });
-      await queryClient.invalidateQueries({
-        queryKey: ["library-media"],
-      });
-      await queryClient.invalidateQueries({
-        queryKey: ["library-franchises"],
-      });
-      await queryClient.invalidateQueries({
-        queryKey: ["anime-franchise"],
-      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["saved-anime", anime.external_id] }),
+        queryClient.invalidateQueries({ queryKey: ["anime-media-parts", part.media_id] }),
+        queryClient.invalidateQueries({ queryKey: ["library-media"] }),
+        queryClient.invalidateQueries({ queryKey: ["library-franchises"] }),
+        queryClient.invalidateQueries({ queryKey: ["anime-franchise"] }),
+      ]);
     },
   });
 }

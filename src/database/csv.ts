@@ -1,13 +1,11 @@
-import { ensureAnimeFranchiseCached } from "@/features/anime/services/animeFranchiseCache";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import { Platform } from "react-native";
+import DirectFileReader from "../../modules/direct-file-reader/src/DirectFileReaderModule";
 import { getDatabase } from "./database";
 
-const EXPORT_FILE_NAME = "meditrack-export";
-
-const CSV_HEADERS = [
+const LEGACY_CSV_HEADERS = [
   "record_type",
   "id",
   "media_id",
@@ -49,38 +47,7 @@ function createCsvRow(values: unknown[]): string {
   return values.map(escapeCsv).join(",");
 }
 
-/**
- * Deutsche Excel-Versionen speichern CSV oft mit Semikolon statt Komma.
- * Das Trennzeichen wird deshalb anhand der Kopfzeile erkannt.
- */
-function detectDelimiter(csv: string): string {
-  const firstLine = csv.split(/\r?\n/, 1)[0] ?? "";
-  const commas = (firstLine.match(/,/g) ?? []).length;
-  const semicolons = (firstLine.match(/;/g) ?? []).length;
-
-  return semicolons > commas ? ";" : ",";
-}
-
-/**
- * Ergänzt Datenbankfehler um den betroffenen Datensatz,
- * damit klar ist, welche Zeile den Import abgebrochen hat.
- */
-async function withRowContext<T>(
-  record: CsvRecord,
-  action: () => Promise<T>,
-): Promise<T> {
-  try {
-    return await action();
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-
-    throw new Error(
-      `Fehler bei "${record.title}" (${record.record_type}, CSV-ID ${record.id}): ${message}`,
-    );
-  }
-}
-
-function parseCsv(csv: string, delimiter = ","): string[][] {
+function parseCsv(csv: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let value = "";
@@ -95,7 +62,7 @@ function parseCsv(csv: string, delimiter = ","): string[][] {
       i++;
     } else if (char === '"') {
       insideQuotes = !insideQuotes;
-    } else if (char === delimiter && !insideQuotes) {
+    } else if (char === "," && !insideQuotes) {
       row.push(value);
       value = "";
     } else if ((char === "\n" || char === "\r") && !insideQuotes) {
@@ -180,32 +147,8 @@ function validateRecord(record: CsvRecord, index: number): void {
 }
 
 /**
- * Teilen-Menü (iOS: enthält "In Dateien sichern").
- */
-async function shareCsvFile(csv: string): Promise<void> {
-  const fileUri = `${FileSystem.cacheDirectory}${EXPORT_FILE_NAME}.csv`;
-
-  await FileSystem.writeAsStringAsync(fileUri, csv, {
-    encoding: FileSystem.EncodingType.UTF8,
-  });
-
-  if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(fileUri, {
-      mimeType: "text/csv",
-      dialogTitle: "MediTrack CSV-Export",
-      UTI: "public.comma-separated-values-text",
-    });
-  } else {
-    throw new Error(
-      "Teilen von Dateien wird auf diesem Gerät nicht unterstützt.",
-    );
-  }
-}
-
-/**
- * Android: Der Nutzer wählt über das Storage Access Framework einen Ordner
- * (z. B. Downloads), die Datei wird dort direkt gespeichert.
- * Gibt false zurück, wenn der Nutzer abbricht.
+ * Speichert die CSV-Datei auf Android über den Storage Access Framework.
+ * Der Benutzer kann dabei den gewünschten Speicherort auswählen.
  */
 async function saveCsvOnAndroid(csv: string): Promise<boolean> {
   const permissions =
@@ -215,164 +158,353 @@ async function saveCsvOnAndroid(csv: string): Promise<boolean> {
     return false;
   }
 
-  // Ohne Dateiendung übergeben: Android ergänzt ".csv" anhand des MIME-Types.
-  const targetUri = await FileSystem.StorageAccessFramework.createFileAsync(
+  const fileUri = await FileSystem.StorageAccessFramework.createFileAsync(
     permissions.directoryUri,
-    EXPORT_FILE_NAME,
+    "meditrack-export.csv",
     "text/csv",
   );
 
-  await FileSystem.writeAsStringAsync(targetUri, csv, {
+  await FileSystem.writeAsStringAsync(fileUri, csv, {
     encoding: FileSystem.EncodingType.UTF8,
   });
 
   return true;
 }
 
-export async function exportDatabaseToCsv(): Promise<void> {
+/**
+ * Exportiert die komplette lokale Datenbank als CSV.
+ *
+ * Rückgabewert:
+ * true  = Export erfolgreich
+ * false = Benutzer hat die Speicherort-Auswahl abgebrochen
+ */
+export async function exportDatabaseToCsv(): Promise<boolean> {
   const db = await getDatabase();
+  const tables = [
+    ["media", await db.getAllAsync<Record<string, unknown>>("SELECT * FROM media ORDER BY id ASC")],
+    ["media_part", await db.getAllAsync<Record<string, unknown>>("SELECT * FROM media_parts ORDER BY id ASC")],
+    ["anime", await db.getAllAsync<Record<string, unknown>>("SELECT * FROM anime ORDER BY anilist_id ASC")],
+    ["franchise", await db.getAllAsync<Record<string, unknown>>("SELECT * FROM franchises ORDER BY id ASC")],
+    ["franchise_entry", await db.getAllAsync<Record<string, unknown>>("SELECT * FROM franchise_entries ORDER BY franchise_id, position")],
+  ] as const;
 
-  const media = await db.getAllAsync<any>(
-    "SELECT * FROM media ORDER BY id ASC",
-  );
+  const rows: string[] = [
+    createCsvRow(["record_type", "payload_json"]),
+    createCsvRow(["backup_meta", JSON.stringify({
+      formatVersion: 2,
+      databaseVersion: 9,
+      exportedAt: new Date().toISOString(),
+    })]),
+  ];
 
-  const mediaParts = await db.getAllAsync<any>(
-    "SELECT * FROM media_parts ORDER BY id ASC",
-  );
-
-  const rows: string[] = [CSV_HEADERS.join(",")];
-
-  for (const item of media) {
-    rows.push(
-      createCsvRow([
-        "media",
-        item.id,
-        "",
-        item.external_id,
-        item.source,
-        item.title,
-        item.category,
-        item.cover_image,
-        item.format,
-        "",
-        item.season_year,
-        item.status,
-        item.progress,
-        item.total_episodes,
-        item.created_at,
-        item.updated_at,
-      ]),
-    );
-  }
-
-  for (const item of mediaParts) {
-    rows.push(
-      createCsvRow([
-        "media_part",
-        item.id,
-        item.media_id,
-        item.external_id,
-        item.source,
-        item.title,
-        "",
-        item.cover_image,
-        item.format,
-        item.part_type,
-        item.season_year,
-        item.status,
-        item.progress,
-        item.total_episodes,
-        item.created_at,
-        item.updated_at,
-      ]),
-    );
+  for (const [recordType, records] of tables) {
+    for (const record of records) {
+      rows.push(createCsvRow([recordType, JSON.stringify(record)]));
+    }
   }
 
   const csv = "\uFEFF" + rows.join("\n");
 
   if (Platform.OS === "web") {
-    const blob = new Blob([csv], {
-      type: "text/csv;charset=utf-8;",
-    });
-
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-
     link.href = url;
-    link.download = `${EXPORT_FILE_NAME}.csv`;
-
+    link.download = "meditrack-export.csv";
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-
-    return;
+    return true;
   }
 
-  if (Platform.OS === "android") {
+  if (Platform.OS === "android") return saveCsvOnAndroid(csv);
+
+  const fileUri = `${FileSystem.cacheDirectory}meditrack-export.csv`;
+  await FileSystem.writeAsStringAsync(fileUri, csv, {
+    encoding: FileSystem.EncodingType.UTF8,
+  });
+  if (await Sharing.isAvailableAsync()) {
+    await Sharing.shareAsync(fileUri, {
+      mimeType: "text/csv",
+      dialogTitle: "MediTrack CSV-Export",
+      UTI: "public.comma-separated-values-text",
+    });
+    return true;
+  }
+  throw new Error("Teilen von Dateien wird auf diesem Gerät nicht unterstützt.");
+}
+
+type BackupPayload = Record<string, unknown>;
+
+function backupNumber(payload: BackupPayload, field: string): number {
+  const value = payload[field];
+  const parsed = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(parsed)) throw new Error(`Ungültiger Wert für "${field}" im Datenbank-Backup.`);
+  return parsed;
+}
+
+function backupText(payload: BackupPayload, field: string): string {
+  const value = payload[field];
+  if (typeof value !== "string") {
+    throw new Error(`Fehlender Textwert "${field}" im Datenbank-Backup.`);
+  }
+  return value;
+}
+
+function backupNullable(payload: BackupPayload, field: string): string | number | null {
+  const value = payload[field];
+  return value === undefined || value === null ? null : value as string | number;
+}
+
+async function importFullBackup(
+  rows: CsvRecord[],
+  onProgress?: (progress: ImportProgress) => void,
+): Promise<{ media: number; mediaParts: number; franchises: number; franchiseEntries: number; cancelled: false }> {
+  const parsed = rows.map((row, index) => {
+    let payload: BackupPayload;
     try {
-      await saveCsvOnAndroid(csv);
-      return;
-    } catch (error) {
-      // Falls SAF fehlschlägt (z. B. auf manchen Geräten/ROMs),
-      // auf das Teilen-Menü ausweichen.
-      console.warn(
-        "Speichern über das Storage Access Framework fehlgeschlagen, " +
-          "weiche auf das Teilen-Menü aus:",
-        error,
-      );
+      const value: unknown = JSON.parse(row.payload_json);
+      if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error();
+      payload = value as BackupPayload;
+    } catch {
+      throw new Error(`Ungültige JSON-Daten in Backup-Zeile ${index + 2}.`);
+    }
+    return { type: row.record_type, payload };
+  });
+
+  const metadata = parsed.find((record) => record.type === "backup_meta");
+  if (!metadata || metadata.payload.formatVersion !== 2) {
+    throw new Error("Die CSV-Datei besitzt eine nicht unterstützte Backup-Version.");
+  }
+
+  const supportedTypes = new Set([
+    "backup_meta", "media", "media_part", "anime", "franchise", "franchise_entry",
+  ]);
+  for (const record of parsed) {
+    if (!supportedTypes.has(record.type)) {
+      throw new Error(`Unbekannter Datensatztyp "${record.type}" im Datenbank-Backup.`);
     }
   }
 
-  await shareCsvFile(csv);
+  const mediaRows = parsed.filter((record) => record.type === "media");
+  const partRows = parsed.filter((record) => record.type === "media_part");
+  const animeRows = parsed.filter((record) => record.type === "anime");
+  const franchiseRows = parsed.filter((record) => record.type === "franchise");
+  const entryRows = parsed.filter((record) => record.type === "franchise_entry");
+  const total = mediaRows.length + partRows.length + animeRows.length + franchiseRows.length + entryRows.length;
+  let current = 0;
+  let importedMedia = 0;
+  let importedParts = 0;
+  let importedFranchises = 0;
+  let importedEntries = 0;
+  const mediaIdMap = new Map<number, number>();
+  const franchiseIdMap = new Map<number, number>();
+  const db = await getDatabase();
+  const progress = () => {
+    current += 1;
+    onProgress?.({ current, total });
+  };
+  onProgress?.({ current: 0, total });
+
+  await db.withTransactionAsync(async () => {
+    for (const { payload } of mediaRows) {
+      const oldId = backupNumber(payload, "id");
+      const source = backupText(payload, "source");
+      const externalId = backupNumber(payload, "external_id");
+      const existing = await db.getFirstAsync<{ id: number }>(
+        "SELECT id FROM media WHERE source = ? AND external_id = ?",
+        source, externalId,
+      );
+      if (existing) {
+        mediaIdMap.set(oldId, existing.id);
+        progress();
+        continue;
+      }
+
+      const idConflict = await db.getFirstAsync<{ id: number }>("SELECT id FROM media WHERE id = ?", oldId);
+      const columns = [
+        "external_id", "source", "title", "category", "cover_image", "format",
+        "part_type", "season_year", "status", "progress", "total_episodes",
+        "created_at", "updated_at",
+      ];
+      const values = [
+        externalId, source, backupText(payload, "title"), backupText(payload, "category"),
+        backupNullable(payload, "cover_image"), backupNullable(payload, "format"),
+        backupNullable(payload, "part_type") ?? "other", backupNullable(payload, "season_year"),
+        backupNullable(payload, "status") ?? "planned", backupNumber(payload, "progress"),
+        backupNullable(payload, "total_episodes"), backupNullable(payload, "created_at"),
+        backupNullable(payload, "updated_at"),
+      ];
+      const useOriginalId = !idConflict;
+      const placeholders = values.map(() => "?").join(", ");
+      const result = await db.runAsync(
+        `INSERT INTO media (${useOriginalId ? "id, " : ""}${columns.join(", ")})
+         VALUES (${useOriginalId ? "?, " : ""}${placeholders})`,
+        ...(useOriginalId ? [oldId, ...values] : values),
+      );
+      mediaIdMap.set(oldId, useOriginalId ? oldId : result.lastInsertRowId);
+      importedMedia += 1;
+      progress();
+    }
+
+    for (const { payload } of partRows) {
+      const oldId = backupNumber(payload, "id");
+      const source = backupText(payload, "source");
+      const externalId = backupNumber(payload, "external_id");
+      const oldMediaId = backupNumber(payload, "media_id");
+      const mediaId = mediaIdMap.get(oldMediaId);
+      if (!mediaId) throw new Error(`Das Hauptmedium mit Backup-ID ${oldMediaId} fehlt.`);
+
+      const existing = await db.getFirstAsync<{ id: number }>(
+        "SELECT id FROM media_parts WHERE source = ? AND external_id = ?",
+        source, externalId,
+      );
+      if (existing) {
+        progress();
+        continue;
+      }
+
+      const idConflict = await db.getFirstAsync<{ id: number }>("SELECT id FROM media_parts WHERE id = ?", oldId);
+      const columns = [
+        "media_id", "external_id", "source", "title", "format", "part_type",
+        "season_year", "cover_image", "status", "progress", "total_episodes",
+        "created_at", "updated_at",
+      ];
+      const values = [
+        mediaId, externalId, source, backupText(payload, "title"),
+        backupNullable(payload, "format"), backupText(payload, "part_type"),
+        backupNullable(payload, "season_year"), backupNullable(payload, "cover_image"),
+        backupNullable(payload, "status") ?? "planned", backupNumber(payload, "progress"),
+        backupNullable(payload, "total_episodes"), backupNullable(payload, "created_at"),
+        backupNullable(payload, "updated_at"),
+      ];
+      const useOriginalId = !idConflict;
+      const placeholders = values.map(() => "?").join(", ");
+      await db.runAsync(
+        `INSERT INTO media_parts (${useOriginalId ? "id, " : ""}${columns.join(", ")})
+         VALUES (${useOriginalId ? "?, " : ""}${placeholders})`,
+        ...(useOriginalId ? [oldId, ...values] : values),
+      );
+      importedParts += 1;
+      progress();
+    }
+
+    for (const { payload } of animeRows) {
+      const id = backupNumber(payload, "anilist_id");
+      await db.runAsync(
+        `INSERT INTO anime (
+          anilist_id, title_romaji, title_english, title_native,
+          cover_large, cover_medium, banner_image, description, episodes,
+          average_score, season_year, format, anilist_status, genres_json,
+          start_date_json, end_date_json, studios_json, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(anilist_id) DO UPDATE SET
+          title_romaji=excluded.title_romaji, title_english=excluded.title_english,
+          title_native=excluded.title_native, cover_large=excluded.cover_large,
+          cover_medium=excluded.cover_medium, banner_image=excluded.banner_image,
+          description=excluded.description, episodes=excluded.episodes,
+          average_score=excluded.average_score, season_year=excluded.season_year,
+          format=excluded.format, anilist_status=excluded.anilist_status,
+          genres_json=excluded.genres_json, start_date_json=excluded.start_date_json,
+          end_date_json=excluded.end_date_json, studios_json=excluded.studios_json,
+          updated_at=excluded.updated_at`,
+        id, backupText(payload, "title_romaji"), backupNullable(payload, "title_english"),
+        backupNullable(payload, "title_native"), backupText(payload, "cover_large"),
+        backupText(payload, "cover_medium"), backupNullable(payload, "banner_image"),
+        backupNullable(payload, "description"), backupNullable(payload, "episodes"),
+        backupNullable(payload, "average_score"), backupNullable(payload, "season_year"),
+        backupNullable(payload, "format"), backupNullable(payload, "anilist_status"),
+        backupText(payload, "genres_json"), backupText(payload, "start_date_json"),
+        backupText(payload, "end_date_json"), backupText(payload, "studios_json"),
+        backupNullable(payload, "updated_at") ?? new Date().toISOString(),
+      );
+      progress();
+    }
+
+    for (const { payload } of franchiseRows) {
+      const oldId = backupNumber(payload, "id");
+      const rootId = backupNumber(payload, "root_anilist_id");
+      const existing = await db.getFirstAsync<{ id: number }>(
+        "SELECT id FROM franchises WHERE root_anilist_id = ?", rootId,
+      );
+      if (existing) {
+        franchiseIdMap.set(oldId, existing.id);
+        await db.runAsync(
+          "UPDATE franchises SET title = ?, cover_image = ?, last_checked_at = COALESCE(?, last_checked_at) WHERE id = ?",
+          backupText(payload, "title"),
+          backupNullable(payload, "cover_image"),
+          backupNullable(payload, "last_checked_at"),
+          existing.id,
+        );
+      } else {
+        const idConflict = await db.getFirstAsync<{ id: number }>("SELECT id FROM franchises WHERE id = ?", oldId);
+        const useOriginalId = !idConflict;
+        const result = await db.runAsync(
+          useOriginalId
+            ? "INSERT INTO franchises (id, root_anilist_id, title, cover_image, created_at, last_checked_at) VALUES (?, ?, ?, ?, ?, ?)"
+            : "INSERT INTO franchises (root_anilist_id, title, cover_image, created_at, last_checked_at) VALUES (?, ?, ?, ?, ?)",
+          ...(useOriginalId
+            ? [oldId, rootId, backupText(payload, "title"), backupNullable(payload, "cover_image"), backupNullable(payload, "created_at"), backupNullable(payload, "last_checked_at")]
+            : [rootId, backupText(payload, "title"), backupNullable(payload, "cover_image"), backupNullable(payload, "created_at"), backupNullable(payload, "last_checked_at")]),
+        );
+        franchiseIdMap.set(oldId, useOriginalId ? oldId : result.lastInsertRowId);
+        importedFranchises += 1;
+      }
+      progress();
+    }
+
+    for (const { payload } of entryRows) {
+      const oldFranchiseId = backupNumber(payload, "franchise_id");
+      const franchiseId = franchiseIdMap.get(oldFranchiseId);
+      const animeId = backupNumber(payload, "anilist_id");
+      if (!franchiseId) throw new Error(`Franchise mit Backup-ID ${oldFranchiseId} fehlt.`);
+      await db.runAsync(
+        `INSERT INTO franchise_entries (franchise_id, anilist_id, relation_type, position)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(franchise_id, anilist_id) DO UPDATE SET
+           relation_type=excluded.relation_type, position=excluded.position`,
+        franchiseId, animeId, backupText(payload, "relation_type"),
+        backupNumber(payload, "position"),
+      );
+      importedEntries += 1;
+      progress();
+    }
+  });
+
+  return {
+    media: importedMedia,
+    mediaParts: importedParts,
+    franchises: importedFranchises,
+    franchiseEntries: importedEntries,
+    cancelled: false,
+  };
 }
 
 /**
- * Liest eine ausgewählte Datei (content:// oder file://) als Text.
- * Erst über expo-file-system, bei Fehlern über fetch.
+ * Importiert vollständige MediTrack-Backups lokal in SQLite. Ältere CSV-Exporte
+ * mit ausschließlich persönlichen Medien werden weiterhin unterstützt.
  */
-async function readNativeFileAsText(uri: string): Promise<string> {
-  try {
-    return await FileSystem.readAsStringAsync(uri, {
-      encoding: FileSystem.EncodingType.UTF8,
-    });
-  } catch (primaryError) {
-    try {
-      const response = await fetch(uri);
-      return await response.text();
-    } catch {
-      // Ursprünglichen Fehler weiterreichen, er ist aussagekräftiger.
-      throw primaryError;
-    }
-  }
-}
-
 export async function importDatabaseFromCsv(
   onProgress?: (progress: ImportProgress) => void,
 ): Promise<{
   media: number;
   mediaParts: number;
-  franchisesProcessed: number;
-  franchisesFailed: number;
-  franchisesSkipped: number;
+  franchises: number;
+  franchiseEntries: number;
+  cancelled: boolean;
 }> {
   const emptyResult = {
     media: 0,
     mediaParts: 0,
-    franchisesProcessed: 0,
-    franchisesFailed: 0,
-    franchisesSkipped: 0,
+    franchises: 0,
+    franchiseEntries: 0,
+    cancelled: true,
   };
 
   const result = await DocumentPicker.getDocumentAsync({
-    // Android meldet CSV-Dateien je nach Gerät mit unterschiedlichen MIME-Types
-    // (z. B. application/vnd.ms-excel oder application/octet-stream).
-    // Die Datei wird danach ohnehin streng validiert.
-    type: "*/*",
-    // Die Cache-Kopie ist unter Android teilweise nicht lesbar
-    // ("Location ... isn't readable"). Daher direkt von der Original-URI lesen.
-    copyToCacheDirectory: false,
+    type: ["text/csv", "text/comma-separated-values", "text/plain"],
+    copyToCacheDirectory: Platform.OS !== "android",
     multiple: false,
   });
 
@@ -389,14 +521,17 @@ export async function importDatabaseFromCsv(
     }
 
     csv = await asset.file.text();
+  } else if (Platform.OS === "android") {
+    csv = await DirectFileReader.readFile(asset.uri);
   } else {
-    csv = await readNativeFileAsText(asset.uri);
+    csv = await FileSystem.readAsStringAsync(asset.uri, {
+      encoding: FileSystem.EncodingType.UTF8,
+    });
   }
 
   csv = csv.replace(/^\uFEFF/, "");
 
-  const delimiter = detectDelimiter(csv);
-  const parsedRows = parseCsv(csv, delimiter);
+  const parsedRows = parseCsv(csv);
 
   if (parsedRows.length < 2) {
     throw new Error("Die CSV-Datei enthält keine Datensätze.");
@@ -404,25 +539,26 @@ export async function importDatabaseFromCsv(
 
   const headers = parsedRows[0].map((header) => header.trim());
 
-  const missingHeaders = CSV_HEADERS.filter(
-    (header) => !headers.includes(header),
-  );
-
-  if (missingHeaders.length > 0) {
-    throw new Error(
-      `Die CSV-Datei besitzt ein ungültiges Format. Fehlende Spalten: ${missingHeaders.join(", ")}.`,
-    );
+  if (headers.length === 2 && headers[0] === "record_type" && headers[1] === "payload_json") {
+    const backupRows: CsvRecord[] = parsedRows.slice(1).map((row) => ({
+      record_type: row[0] ?? "",
+      payload_json: row[1] ?? "",
+    }));
+    return importFullBackup(backupRows, onProgress);
   }
 
-  const columnIndex = new Map<string, number>(
-    headers.map((header, index) => [header, index] as [string, number]),
-  );
+  if (
+    headers.length !== LEGACY_CSV_HEADERS.length ||
+    !LEGACY_CSV_HEADERS.every((header, index) => headers[index] === header)
+  ) {
+    throw new Error("Die CSV-Datei besitzt ein ungültiges Format.");
+  }
 
   const records: CsvRecord[] = parsedRows.slice(1).map((row) => {
     const record: CsvRecord = {};
 
-    CSV_HEADERS.forEach((header) => {
-      record[header] = row[columnIndex.get(header)!] ?? "";
+    LEGACY_CSV_HEADERS.forEach((header, index) => {
+      record[header] = row[index] ?? "";
     });
 
     return record;
@@ -442,6 +578,15 @@ export async function importDatabaseFromCsv(
 
   let importedMedia = 0;
   let importedParts = 0;
+  let processedRecords = 0;
+  const totalRecords = mediaRecords.length + partRecords.length;
+
+  const reportProgress = () => {
+    processedRecords += 1;
+    onProgress?.({ current: processedRecords, total: totalRecords });
+  };
+
+  onProgress?.({ current: 0, total: totalRecords });
 
   const mediaIdMap = new Map<string, number>();
 
@@ -458,12 +603,12 @@ export async function importDatabaseFromCsv(
 
       if (existing) {
         mediaIdMap.set(record.id, existing.id);
+        reportProgress();
         continue;
       }
 
-      const insertResult = await withRowContext(record, () =>
-        db.runAsync(
-          `INSERT INTO media (
+      const insertResult = await db.runAsync(
+        `INSERT INTO media (
           external_id,
           source,
           title,
@@ -477,25 +622,25 @@ export async function importDatabaseFromCsv(
           created_at,
           updated_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            externalId,
-            record.source,
-            record.title,
-            record.category,
-            nullableText(record.cover_image),
-            nullableText(record.format),
-            nullableNumber(record.season_year),
-            record.status,
-            requiredNumber(record.progress, "progress"),
-            nullableNumber(record.total_episodes),
-            nullableText(record.created_at),
-            nullableText(record.updated_at),
-          ],
-        ),
+        [
+          externalId,
+          record.source,
+          record.title,
+          record.category,
+          nullableText(record.cover_image),
+          nullableText(record.format),
+          nullableNumber(record.season_year),
+          record.status,
+          requiredNumber(record.progress, "progress"),
+          nullableNumber(record.total_episodes),
+          nullableText(record.created_at),
+          nullableText(record.updated_at),
+        ],
       );
 
       mediaIdMap.set(record.id, insertResult.lastInsertRowId);
       importedMedia++;
+      reportProgress();
     }
 
     // Danach zugehörige Teile importieren.
@@ -516,11 +661,13 @@ export async function importDatabaseFromCsv(
         [record.source, externalId],
       );
 
-      if (existing) continue;
+      if (existing) {
+        reportProgress();
+        continue;
+      }
 
-      await withRowContext(record, () =>
-        db.runAsync(
-          `INSERT INTO media_parts (
+      await db.runAsync(
+        `INSERT INTO media_parts (
           media_id,
           external_id,
           source,
@@ -535,79 +682,33 @@ export async function importDatabaseFromCsv(
           created_at,
           updated_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            localMediaId,
-            externalId,
-            record.source,
-            record.title,
-            nullableText(record.format),
-            record.part_type,
-            nullableNumber(record.season_year),
-            nullableText(record.cover_image),
-            record.status,
-            requiredNumber(record.progress, "progress"),
-            nullableNumber(record.total_episodes),
-            nullableText(record.created_at),
-            nullableText(record.updated_at),
-          ],
-        ),
+        [
+          localMediaId,
+          externalId,
+          record.source,
+          record.title,
+          nullableText(record.format),
+          record.part_type,
+          nullableNumber(record.season_year),
+          nullableText(record.cover_image),
+          record.status,
+          requiredNumber(record.progress, "progress"),
+          nullableNumber(record.total_episodes),
+          nullableText(record.created_at),
+          nullableText(record.updated_at),
+        ],
       );
 
       importedParts++;
+      reportProgress();
     }
   });
-
-  // Nur eindeutige AniList-IDs aus der CSV-Datei berücksichtigen.
-  // Der Cache überspringt Franchises, die bereits vollständig gespeichert sind.
-  const anilistIds = [
-    ...new Set(
-      partRecords
-        .filter((record) => record.source === "anilist")
-        .map((record) => requiredNumber(record.external_id, "external_id")),
-    ),
-  ];
-
-  let franchisesProcessed = 0;
-  let franchisesFailed = 0;
-  let franchisesSkipped = 0;
-
-  onProgress?.({
-    current: 0,
-    total: anilistIds.length,
-  });
-
-  // Wichtig: Keine parallelen Requests starten.
-  // Bei einem Fehler abbrechen, damit die AniList-API nicht weiter belastet wird.
-  for (let index = 0; index < anilistIds.length; index++) {
-    const animeId = anilistIds[index];
-
-    try {
-      await ensureAnimeFranchiseCached(animeId);
-      franchisesProcessed++;
-
-      onProgress?.({
-        current: index + 1,
-        total: anilistIds.length,
-      });
-    } catch (error) {
-      franchisesFailed++;
-      franchisesSkipped = anilistIds.length - index - 1;
-
-      console.warn(
-        `Franchise für AniList-ID ${animeId} konnte nicht geladen werden. ` +
-          "Weitere Franchise-Abfragen werden abgebrochen:",
-        error,
-      );
-
-      break;
-    }
-  }
 
   return {
     media: importedMedia,
     mediaParts: importedParts,
-    franchisesProcessed,
-    franchisesFailed,
-    franchisesSkipped,
+    franchises: 0,
+    franchiseEntries: 0,
+    cancelled: false,
   };
 }

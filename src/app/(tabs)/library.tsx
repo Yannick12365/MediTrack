@@ -266,6 +266,7 @@ export default function LibraryScreen() {
                         pathname: "/anime/[id]",
                         params: {
                           id: String(item.primaryExternalId),
+                          mode: "library",
                         },
                       });
                     }}
