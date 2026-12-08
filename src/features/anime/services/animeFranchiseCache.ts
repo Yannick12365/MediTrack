@@ -50,6 +50,27 @@ async function fetchAndSaveFranchise(rootAnimeId: number): Promise<void> {
   await saveAnimeFranchise(anime, entries, new Date().toISOString());
 }
 
+function refreshFranchise(rootAnimeId: number): Promise<void> {
+  const existingRequest = inFlightFranchiseRefreshes.get(rootAnimeId);
+  if (existingRequest) {
+    return existingRequest;
+  }
+
+  const request = fetchAndSaveFranchise(rootAnimeId);
+  inFlightFranchiseRefreshes.set(rootAnimeId, request);
+
+  void request.finally(() => {
+    if (inFlightFranchiseRefreshes.get(rootAnimeId) === request) {
+      inFlightFranchiseRefreshes.delete(rootAnimeId);
+    }
+  }).catch(() => {
+    // Der ursprüngliche Promise bleibt für den Aufrufer weiterhin ablehnend.
+    // Dieser Handler verhindert lediglich eine unbehandelte finally-Ablehnung.
+  });
+
+  return request;
+}
+
 export function ensureAnimeFranchiseCached(animeId: number): Promise<void> {
   const existingRequest = inFlightFranchiseLoads.get(animeId);
   if (existingRequest) {
@@ -82,6 +103,16 @@ export function ensureAnimeFranchiseCached(animeId: number): Promise<void> {
 }
 
 /**
+ * Lädt die geöffnete Franchise unabhängig vom letzten Prüfzeitpunkt erneut.
+ * Vorhandene lokale Daten bleiben während des Requests nutzbar und werden
+ * bei einem Fehler nicht gelöscht.
+ */
+export async function refreshAnimeFranchise(animeId: number): Promise<void> {
+  const cached = await getStoredAnimeFranchise(animeId);
+  await refreshFranchise(cached?.rootAnimeId ?? animeId);
+}
+
+/**
  * Prüft ausschließlich die geöffnete Franchise. Vorhandene lokale Daten
  * bleiben während des Requests nutzbar; bei Fehlern werden sie nicht gelöscht.
  *
@@ -103,22 +134,6 @@ export async function refreshAnimeFranchiseIfStale(
 
   if (!refreshDue) return false;
 
-  const rootAnimeId = cached.rootAnimeId;
-  const existingRequest = inFlightFranchiseRefreshes.get(rootAnimeId);
-  if (existingRequest) {
-    await existingRequest;
-    return true;
-  }
-
-  const request = fetchAndSaveFranchise(rootAnimeId);
-  inFlightFranchiseRefreshes.set(rootAnimeId, request);
-
-  try {
-    await request;
-    return true;
-  } finally {
-    if (inFlightFranchiseRefreshes.get(rootAnimeId) === request) {
-      inFlightFranchiseRefreshes.delete(rootAnimeId);
-    }
-  }
+  await refreshFranchise(cached.rootAnimeId);
+  return true;
 }
