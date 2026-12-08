@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { useFocusEffect } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -6,6 +6,7 @@ import { getStoredAnimeFranchise } from "@/database/animeFranchiseRepository";
 import type { StoredAnimeFranchise } from "@/database/animeFranchiseRepository";
 import {
   ensureAnimeFranchiseCached,
+  refreshAnimeFranchise,
   refreshAnimeFranchiseIfStale,
 } from "../services/animeFranchiseCache";
 import { groupAnimeFranchise } from "../utils/animeGrouping";
@@ -26,6 +27,10 @@ function toAnimeFranchiseData(stored: StoredAnimeFranchise) {
 export function useAnimeFranchise(id: number) {
   const queryClient = useQueryClient();
   const queryKey = ["anime-franchise", id];
+  const [isManuallyRefreshing, setIsManuallyRefreshing] = useState(false);
+  const [manualRefreshError, setManualRefreshError] = useState<string | null>(
+    null,
+  );
 
   const query = useQuery({
     queryKey,
@@ -50,6 +55,31 @@ export function useAnimeFranchise(id: number) {
     staleTime: Infinity,
     retry: false,
   });
+
+  const refreshManually = useCallback(async () => {
+    if (!Number.isInteger(id) || id <= 0 || isManuallyRefreshing) return;
+
+    setIsManuallyRefreshing(true);
+    setManualRefreshError(null);
+
+    try {
+      await refreshAnimeFranchise(id);
+
+      const stored = await getStoredAnimeFranchise(id);
+      if (!stored) {
+        throw new Error("Die aktualisierte Franchise wurde nicht lokal gefunden.");
+      }
+
+      queryClient.setQueryData(queryKey, toAnimeFranchiseData(stored));
+    } catch (error: unknown) {
+      console.warn("Manuelle Franchise-Aktualisierung fehlgeschlagen:", error);
+      setManualRefreshError(
+        "Aktualisierung fehlgeschlagen. Bitte versuche es erneut.",
+      );
+    } finally {
+      setIsManuallyRefreshing(false);
+    }
+  }, [id, isManuallyRefreshing, queryClient]);
 
   useFocusEffect(
     useCallback(() => {
@@ -77,5 +107,10 @@ export function useAnimeFranchise(id: number) {
     }, [id, query.data, queryClient]),
   );
 
-  return query;
+  return {
+    ...query,
+    refreshManually,
+    isManuallyRefreshing,
+    manualRefreshError,
+  };
 }
