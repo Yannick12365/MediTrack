@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useFocusEffect } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Network from "expo-network";
@@ -32,6 +32,19 @@ export function useAnimeFranchise(id: number) {
   const [manualRefreshError, setManualRefreshError] = useState<string | null>(
     null,
   );
+  const [manualRefreshSuccess, setManualRefreshSuccess] = useState(false);
+  const manualRefreshSuccessTimeout = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+
+  useEffect(
+    () => () => {
+      if (manualRefreshSuccessTimeout.current) {
+        clearTimeout(manualRefreshSuccessTimeout.current);
+      }
+    },
+    [],
+  );
 
   const query = useQuery({
     queryKey,
@@ -60,8 +73,14 @@ export function useAnimeFranchise(id: number) {
   const refreshManually = useCallback(async () => {
     if (!Number.isInteger(id) || id <= 0 || isManuallyRefreshing) return;
 
+    if (manualRefreshSuccessTimeout.current) {
+      clearTimeout(manualRefreshSuccessTimeout.current);
+      manualRefreshSuccessTimeout.current = null;
+    }
+
     setIsManuallyRefreshing(true);
     setManualRefreshError(null);
+    setManualRefreshSuccess(false);
 
     try {
       const networkState = await Network.getNetworkStateAsync();
@@ -84,6 +103,11 @@ export function useAnimeFranchise(id: number) {
       }
 
       queryClient.setQueryData(queryKey, toAnimeFranchiseData(stored));
+      setManualRefreshSuccess(true);
+      manualRefreshSuccessTimeout.current = setTimeout(() => {
+        setManualRefreshSuccess(false);
+        manualRefreshSuccessTimeout.current = null;
+      }, 3000);
     } catch (error: unknown) {
       console.warn("Manuelle Franchise-Aktualisierung fehlgeschlagen:", error);
       setManualRefreshError(
@@ -125,5 +149,6 @@ export function useAnimeFranchise(id: number) {
     refreshManually,
     isManuallyRefreshing,
     manualRefreshError,
+    manualRefreshSuccess,
   };
 }
