@@ -192,7 +192,7 @@ export async function exportDatabaseToCsv(): Promise<boolean> {
     createCsvRow(["record_type", "payload_json"]),
     createCsvRow(["backup_meta", JSON.stringify({
       formatVersion: 2,
-      databaseVersion: 8,
+      databaseVersion: 9,
       exportedAt: new Date().toISOString(),
     })]),
   ];
@@ -431,19 +431,22 @@ async function importFullBackup(
       if (existing) {
         franchiseIdMap.set(oldId, existing.id);
         await db.runAsync(
-          "UPDATE franchises SET title = ?, cover_image = ? WHERE id = ?",
-          backupText(payload, "title"), backupNullable(payload, "cover_image"), existing.id,
+          "UPDATE franchises SET title = ?, cover_image = ?, last_checked_at = COALESCE(?, last_checked_at) WHERE id = ?",
+          backupText(payload, "title"),
+          backupNullable(payload, "cover_image"),
+          backupNullable(payload, "last_checked_at"),
+          existing.id,
         );
       } else {
         const idConflict = await db.getFirstAsync<{ id: number }>("SELECT id FROM franchises WHERE id = ?", oldId);
         const useOriginalId = !idConflict;
         const result = await db.runAsync(
           useOriginalId
-            ? "INSERT INTO franchises (id, root_anilist_id, title, cover_image, created_at) VALUES (?, ?, ?, ?, ?)"
-            : "INSERT INTO franchises (root_anilist_id, title, cover_image, created_at) VALUES (?, ?, ?, ?)",
+            ? "INSERT INTO franchises (id, root_anilist_id, title, cover_image, created_at, last_checked_at) VALUES (?, ?, ?, ?, ?, ?)"
+            : "INSERT INTO franchises (root_anilist_id, title, cover_image, created_at, last_checked_at) VALUES (?, ?, ?, ?, ?)",
           ...(useOriginalId
-            ? [oldId, rootId, backupText(payload, "title"), backupNullable(payload, "cover_image"), backupNullable(payload, "created_at")]
-            : [rootId, backupText(payload, "title"), backupNullable(payload, "cover_image"), backupNullable(payload, "created_at")]),
+            ? [oldId, rootId, backupText(payload, "title"), backupNullable(payload, "cover_image"), backupNullable(payload, "created_at"), backupNullable(payload, "last_checked_at")]
+            : [rootId, backupText(payload, "title"), backupNullable(payload, "cover_image"), backupNullable(payload, "created_at"), backupNullable(payload, "last_checked_at")]),
         );
         franchiseIdMap.set(oldId, useOriginalId ? oldId : result.lastInsertRowId);
         importedFranchises += 1;

@@ -1,32 +1,72 @@
-import { useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { getStoredAnimeFranchise } from "@/database/animeFranchiseRepository";
-import { ensureAnimeFranchiseCached } from "../services/animeFranchiseCache";
+import type { StoredAnimeFranchise } from "@/database/animeFranchiseRepository";
+import {
+  ensureAnimeFranchiseCached,
+  refreshAnimeFranchiseIfStale,
+} from "../services/animeFranchiseCache";
 import { groupAnimeFranchise } from "../utils/animeGrouping";
 
-export function useAnimeFranchise(id: number) {
-  return useQuery({
-    queryKey: ["anime-franchise", id],
-    queryFn: async () => {
-      await ensureAnimeFranchiseCached(id);
+function toAnimeFranchiseData(stored: StoredAnimeFranchise) {
+  const rootAnime =
+    stored.entries.find((entry) => entry.media.id === stored.rootAnimeId)
+      ?.media ?? stored.anime;
 
-      const stored = await getStoredAnimeFranchise(id);
+  return {
+    anime: stored.anime,
+    rootAnime,
+    franchise: groupAnimeFranchise(stored.entries),
+    lastCheckedAt: stored.lastCheckedAt,
+  };
+}
+
+export function useAnimeFranchise(id: number) {
+  const queryClient = useQueryClient();
+  const queryKey = ["anime-franchise", id];
+
+  const query = useQuery({
+    queryKey,
+    queryFn: async () => {
+      // Zuerst SQLite lesen. Eine vorhandene Franchise wird sofort angezeigt.
+      let stored = await getStoredAnimeFranchise(id);
+
+      // Nur beim tatsächlichen Fehlen lokaler Daten ist der erste API-Load nötig.
+      if (!stored) {
+        await ensureAnimeFranchiseCached(id);
+        stored = await getStoredAnimeFranchise(id);
+      }
+
       if (!stored) {
         throw new Error("Die Anime-Franchise konnte nicht lokal gespeichert werden.");
       }
 
-      const rootAnime =
-        stored.entries.find((entry) => entry.media.id === stored.rootAnimeId)
-          ?.media ?? stored.anime;
-
-      return {
-        anime: stored.anime,
-        rootAnime,
-        franchise: groupAnimeFranchise(stored.entries),
-      };
+      return toAnimeFranchiseData(stored);
     },
     enabled: Number.isInteger(id) && id > 0,
-    staleTime: 1000 * 60 * 60 * 24,
+    // Die dauerhafte AniList-Frische wird über franchises.last_checked_at gesteuert.
+    staleTime: Infinity,
     retry: false,
   });
+
+  useEffect(() => {
+    if (!query.data || !Number.isInteger(id) || id <= 0) return;
+
+    void refreshAnimeFranchiseIfStale(id)
+      .then(async (wasRefreshed) => {
+        if (!wasRefreshed) return;
+
+        const stored = await getStoredAnimeFranchise(id);
+        if (!stored) return;
+
+        queryClient.setQueryData(queryKey, toAnimeFranchiseData(stored));
+      })
+      .catch((error: unknown) => {
+        // Ein API-Fehler darf die bereits angezeigten lokalen Daten nicht entfernen.
+        console.warn("Automatische Franchise-Aktualisierung fehlgeschlagen:", error);
+      });
+  }, [id, query.data, queryClient]);
+
+  return query;
 }
