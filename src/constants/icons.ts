@@ -14,6 +14,7 @@ import {
   Info,
   Minus,
   Plus,
+  RefreshCw,
   Search,
   Settings,
   SlidersHorizontal,
@@ -50,6 +51,7 @@ export const ICONS = {
   download: Download,
   upload: Upload,
   database: Database,
+  refresh: RefreshCw,
 } as const;
 
 export type IconName = keyof typeof ICONS;
