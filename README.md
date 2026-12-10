@@ -69,6 +69,10 @@ MediTrack verwendet ein modernes, minimalistisches Dark Theme mit Electric Blue 
 - [AniList](https://anilist.co/) – Anime-Daten und Informationen
 - [TMDB](https://www.themoviedb.org/) – Geplante Datenquelle für Serien und Filme
 
+## 📦 APK-Veröffentlichung
+
+Android-Builds werden über GitHub Actions erstellt und anschließend automatisch mit dem APK-Hub synchronisiert. Dort stehen die Builds getrennt nach Release-, Stable- und Unstable-Kanal bereit.
+
 ---
 
 *Developed as a personal project.*
