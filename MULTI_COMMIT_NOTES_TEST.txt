@@ -1,0 +1,2 @@
+Temporäre Datei für den APK-Hub-Test der Commit-Nachrichten-Reihenfolge.
+Diese Datei wird nach dem Test wieder gelöscht.
