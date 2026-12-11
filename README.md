@@ -73,6 +73,14 @@ MediTrack verwendet ein modernes, minimalistisches Dark Theme mit Electric Blue 
 
 Android-Builds werden über GitHub Actions erstellt und anschließend automatisch mit dem APK-Hub synchronisiert. Dort stehen die Builds getrennt nach Release-, Stable- und Unstable-Kanal bereit.
 
+### Build-Kanäle
+
+- **Unstable:** aktuelle Entwicklungs-Builds aus dem Branch `feature`.
+- **Stable:** testbare Builds aus dem Branch `dev`.
+- **Release:** veröffentlichte Versionen aus dem Branch `main`.
+
+Alle drei Kanäle werden im APK-Hub getrennt bereitgestellt und können dort synchronisiert werden.
+
 ---
 
 *Developed as a personal project.*
