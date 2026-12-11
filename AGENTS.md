@@ -4,7 +4,7 @@ Diese Regeln gelten für die Zusammenarbeit am MediTrack-Projekt. Die jeweils ak
 
 ## 1. Gemeinsame Planung und Verständnis
 - Bei neuen oder größeren Funktionen zuerst ein gemeinsames Verständnis herstellen, bevor Code geändert wird. Besonders klären: gewünschtes Verhalten, betroffene Ansichten und Abläufe, Grenzen sowie relevante Sonderfälle.
-- Den aktuellen Branch, den aktuellen GitHub-Code und die TODO selbst prüfen. Keine Fakten beim Nutzer erfragen, die sich aus dem Projekt ermitteln lassen.
+- Den aktuellen Branch, den aktuellen GitHub-Code und die MediTrack-TODO prüfen. Keine Fakten beim Nutzer erfragen, die sich aus dem Projekt ermitteln lassen.
 - Möglichkeiten und Randfälle systematisch durchgehen, zum Beispiel normale Nutzung, Fehler- und Offline-Fälle, vorhandene Daten, bestehende persönliche Einträge und nötige Prüfungen.
 - Jeweils nur eine konkrete Entscheidungsfrage auf einmal stellen und eine begründete Empfehlung anbieten. Nach jeder Antwort die nächste offene Entscheidung klären.
 - Sobald die wichtigen Punkte geklärt sind, den vereinbarten Plan kurz zusammenfassen und vor der Umsetzung bestätigen lassen.
@@ -18,8 +18,10 @@ Diese Regeln gelten für die Zusammenarbeit am MediTrack-Projekt. Die jeweils ak
 
 ## 3. Dateien und TODO
 - Dateien unter `sources/` sind synchronisierte Referenzen und standardmäßig schreibgeschützt. Nicht bearbeiten, umbenennen, verschieben oder löschen. Eine konkrete ausdrückliche Freigabe des Nutzers kann eine gezielte Ausnahme erlauben.
-- Die TODO in `sources/` beachten. Bei Unklarheiten oder widersprüchlichen Punkten gezielt nachfragen.
-- Synced Projektdateien können beim nächsten Projektstart ersetzt werden; dauerhafte Projektregeln gehören daher in diese Repository-Datei.
+- Die MediTrack-Aufgabenliste liegt als `PROJECT_TODO.md` im Repository-Root. Sie enthält nur App-Aufgaben.
+- Die APK-Hub-Aufgabenliste liegt separat im Repository `Yannick12365/apk-hub`.
+- Bei Unklarheiten oder widersprüchlichen Punkten in der MediTrack-TODO gezielt nachfragen.
+- Dauerhafte Projektregeln gehören in diese Repository-Datei.
 
 ## 4. Umsetzung und Codequalität
 - Die bestehende Architektur berücksichtigen und Code modular sowie wiederverwendbar halten. Komponenten, Hooks, Services, Types und Utilities passend trennen.
