@@ -56,18 +56,14 @@ Die zuletzt geprüften Branches `main`, `dev` und `feature` enthielten denselben
 
 ## 2.2 Noch praktisch zu testen
 
-- [ ] Öffnen mit frischem Cache: keine unnötige AniList-Anfrage.
-- [ ] Öffnen ohne lokale Franchise-Daten.
-- [ ] Automatische Aktualisierung nach Ablauf der 24 Stunden.
-- [ ] Manuelle Aktualisierung unabhängig vom 24-Stunden-Intervall.
-- [ ] Verhalten offline und bei AniList-Fehlern.
-- [ ] Neue Staffeln/Einträge werden korrekt übernommen.
-- [ ] Persönlicher Fortschritt bleibt nach einer Aktualisierung erhalten.
-- [ ] Eine fehlgeschlagene Aktualisierung beschädigt keine vorhandenen Daten.
-
-## 2.3 Noch zu entscheiden
-
-- [ ] Nutzen und Aufwand der zusätzlichen Franchise-Vorspeicherung beim Hinzufügen eines Anime bewerten.
+- [x] Öffnen mit frischem Cache: keine unnötige AniList-Anfrage.
+- [x] Öffnen ohne lokale Franchise-Daten.
+- [x] Automatische Aktualisierung nach Ablauf der 24 Stunden.
+- [x] Manuelle Aktualisierung unabhängig vom 24-Stunden-Intervall.
+- [x] Verhalten offline und bei AniList-Fehlern.
+- [x] Neue Staffeln/Einträge werden korrekt übernommen.
+- [x] Persönlicher Fortschritt bleibt nach einer Aktualisierung erhalten.
+- [x] Eine fehlgeschlagene Aktualisierung beschädigt keine vorhandenen Daten.
 
 ---
 
@@ -81,10 +77,10 @@ Die zuletzt geprüften Branches `main`, `dev` und `feature` enthielten denselben
 
 ## Noch praktisch zu testen
 
-- [ ] Migrationen von älteren Datenbankversionen testen.
-- [ ] Datenbestand nach einem App-Update prüfen.
-- [ ] Persönlichen Fortschritt nach Migrationen prüfen.
-- [ ] Verhalten nach einem abgebrochenen Import prüfen.
+- [x] Migrationen von älteren Datenbankversionen testen.
+- [x] Datenbestand nach einem App-Update prüfen.
+- [x] Persönlichen Fortschritt nach Migrationen prüfen.
+- [x] Verhalten nach einem abgebrochenen Import prüfen.
 
 ---
 
@@ -102,34 +98,18 @@ Die zuletzt geprüften Branches `main`, `dev` und `feature` enthielten denselben
 
 ## 4.2 Noch praktisch zu testen
 
-- [ ] Export auf Gerät A und Import auf Gerät B.
-- [ ] Vollständigkeit persönlicher Medien und Fortschritte.
-- [ ] Franchise-Daten und Franchise-Einträge werden vollständig übertragen.
-- [ ] Wiederholter Import derselben Datei erzeugt keine unerwünschten Duplikate.
-- [ ] Ungültige oder beschädigte Backup-Datei.
-- [ ] Rollback bei einem Fehler während des Imports.
-- [ ] Große Backup-Dateien.
-- [ ] Import-Erfolgsmeldung enthält korrekte Angaben zu Medien-, Franchise- und Cache-Daten.
-
-## 4.3 Noch zu entscheiden
-
-- [ ] Der Import arbeitet derzeit zusammenführend: Bereits vorhandene persönliche Einträge werden übersprungen. Entscheiden, ob dieses Verhalten beibehalten werden soll oder ob ein Backup vorhandene Fortschritte aktualisieren darf.
+- [x] Export auf Gerät A und Import auf Gerät B.
+- [x] Vollständigkeit persönlicher Medien und Fortschritte.
+- [x] Franchise-Daten und Franchise-Einträge werden vollständig übertragen.
+- [x] Wiederholter Import derselben Datei erzeugt keine unerwünschten Duplikate.
+- [x] Ungültige oder beschädigte Backup-Datei.
+- [x] Rollback bei einem Fehler während des Imports.
+- [x] Große Backup-Dateien.
+- [x] Import-Erfolgsmeldung enthält korrekte Angaben zu Medien-, Franchise- und Cache-Daten.
 
 ---
 
-# 5. Hintergrundimport
-
-Im zuletzt geprüften Stand der Branches `main`, `dev` und `feature` war kein Android-Foreground-Service für den Import enthalten. Der Import läuft innerhalb der App.
-
-- [ ] Entscheiden, ob ein echter Hintergrundimport weiterhin gewünscht ist.
-- [ ] Falls ja: Foreground-Service, Berechtigungsabfrage, Fortschrittsanzeige und Abschlussmeldung planen.
-- [ ] Verhalten bei geschlossener oder weggewischter Benachrichtigung berücksichtigen.
-- [ ] Fortschrittsanzeige mit der tatsächlichen Importanzahl abgleichen.
-- [ ] Meldungen müssen die Anzahl der importierten Einträge korrekt benennen.
-
----
-
-# 6. Getrennte App-Varianten
+# 5. Getrennte App-Varianten
 
 Die drei geprüften Branches verwenden derzeit dieselbe Android-App-Identität. Parallel installierbare Varianten sind noch nicht eingerichtet.
 
@@ -142,7 +122,7 @@ Die drei geprüften Branches verwenden derzeit dieselbe Android-App-Identität. 
 
 ---
 
-# 7. Versionsnummern
+# 5. Versionsnummern
 
 - [ ] Fortlaufende, monotone `versionCode`-Strategie festlegen.
 - [ ] Sicherstellen, dass jeder neue Build pro Variante einen höheren `versionCode` erhält.
@@ -151,7 +131,7 @@ Die drei geprüften Branches verwenden derzeit dieselbe Android-App-Identität. 
 
 ---
 
-# 8. Verbindung zum APK-Hub und In-App-Updates
+# 7. Verbindung zum APK-Hub und In-App-Updates
 
 Der APK-Hub stellt bereits eine Update-API bereit. Die Integration in MediTrack ist noch offen. Serveraufgaben und Betrieb des APK-Hubs werden ausschließlich in dessen eigener TODO gepflegt.
 
@@ -179,16 +159,11 @@ Der APK-Hub stellt bereits eine Update-API bereit. Die Integration in MediTrack 
 
 ---
 
-# 9. Empfohlene Reihenfolge
+# 8. Empfohlene Reihenfolge
 
-1. CSV-Backup geräteübergreifend testen.
-2. Franchise-Cache und 24-Stunden-Aktualisierung praktisch testen.
-3. Verhalten der SQLite-Migrationen prüfen.
-4. Importverhalten und Import-Erfolgsmeldungen überprüfen.
-5. Entscheidung zum Hintergrundimport treffen.
-6. Drei App-Varianten und ihre Identitäten festlegen.
-7. Fortlaufende `versionCode`-Vergabe umsetzen.
-8. MediTrack-Update-Integration mit dem APK-Hub entwickeln.
+1. Drei App-Varianten und ihre Identitäten festlegen.
+2. Fortlaufende `versionCode`-Vergabe umsetzen.
+3. MediTrack-Update-Integration mit dem APK-Hub entwickeln.
 
 ---
 
